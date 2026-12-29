@@ -71,3 +71,7 @@ MIT. See `LICENSE`.
 ### Starter model and display support
 
 PiAI includes a one-click starter-model download in Model Manager. It downloads the Qwen2.5 0.5B Instruct Q2_K GGUF model (approximately 415 MB) from the Qwen publisher on Hugging Face. The download is optional and requires internet access and storage. A Raspberry Pi 3 with 1 GB RAM may struggle to run it; the desktop interface can run on more boards than local model inference can. The interface adapts its window dimensions for small touchscreens and larger displays, but exact usability depends on the screen resolution and desktop environment. Raspberry Pi Pico is not supported.
+
+### Free online AI (no token)
+
+PiAI defaults to Kilo Gateway's anonymous free-model route (`kilo-auto/free`). No account or API token is required. Internet access is required; anonymous free access is rate-limited by IP (documented limit: 200 requests per hour), and model availability can change. Avoid sending private or sensitive information to third-party hosted services. Local GGUF inference remains available as an optional offline mode.
