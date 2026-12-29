@@ -160,7 +160,14 @@ class PiAIWindow:
 
     def load_model(self):
         if self.settings.online_mode:
-            self.status.set("Online AI ready · no GGUF model needed")
+            self.status.set("Checking online AI…")
+            def check_online():
+                try:
+                    self.online_engine.check_connection()
+                    self.events.put(("status","Online AI connected · ready to chat"))
+                except Exception as e:
+                    self.events.put(("error",str(e)))
+            threading.Thread(target=check_online,daemon=True).start()
             return
         name=self.selected_model.get()
         if not name: messagebox.showinfo("PiAI","Switch to local AI in Settings to load a GGUF model."); return
