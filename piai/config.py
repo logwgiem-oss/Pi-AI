@@ -1,6 +1,6 @@
-"""Loads and saves user preferences for the local inference server and chat."""
-
+"""User preferences for PiAI."""
 import json
+import os
 from dataclasses import dataclass, asdict
 from .paths import CONFIG_FILE, ensure_directories
 
@@ -14,6 +14,9 @@ class Settings:
     threads: int = 0
     temperature: float = 0.7
     max_tokens: int = 700
+    online_mode: bool = True
+    hf_token: str = ""
+    online_model: str = "Qwen/Qwen2.5-7B-Instruct"
 
     @classmethod
     def load(cls):
@@ -28,3 +31,7 @@ class Settings:
     def save(self):
         ensure_directories()
         CONFIG_FILE.write_text(json.dumps(asdict(self), indent=2))
+        try:
+            os.chmod(CONFIG_FILE, 0o600)
+        except OSError:
+            pass
