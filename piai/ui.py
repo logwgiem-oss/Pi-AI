@@ -24,8 +24,7 @@ class PiAIWindow:
         self.current_id=self.store.create("Chat"); self.logo=None
         self._style(); self._build(); self.refresh_models(); self.refresh_conversations(); self.show_history()
         self.root.after(100,self._poll); self.root.protocol("WM_DELETE_WINDOW",self.close)
-        if not self.models.list_models():
-            # Make model acquisition the first-run path instead of requiring users to find GGUF files.
+        if not self.settings.online_mode and not self.models.list_models():
             self.root.after(700,self.model_manager)
 
     def _style(self):
@@ -64,7 +63,7 @@ class PiAIWindow:
         main=tk.Frame(self.root,bg=BG); main.pack(fill="both",expand=True,padx=12,pady=12)
         side=tk.Frame(main,bg=PANEL,width=215); side.pack(side="left",fill="y",padx=(0,10)); side.pack_propagate(False)
         self.lbl(side,"WORKSPACE",bg=PANEL,fg=MUTED,font=("DejaVu Sans",8,"bold")).pack(anchor="w",padx=14,pady=(15,8))
-        for t,fn in [("＋  New chat",self.new_chat),("⌘  Coding assistant",self.toggle_code),("▣  Model manager",self.model_manager),("⚙  Settings",self.settings_dialog),("⬇  Setup AI engine",self.setup_engine),("ⓘ  About",self.about)]:
+        for t,fn in [("＋  New chat",self.new_chat),("⌘  Coding assistant",self.toggle_code),("▣  Model manager",self.model_manager),("⚙  Settings",self.settings_dialog),("⬇  Setup local engine",self.setup_engine),("ⓘ  About",self.about)]:
             self.btn(side,t,fn).pack(fill="x",padx=9,pady=3)
         self.lbl(side,"RECENT CONVERSATIONS",bg=PANEL,fg=MUTED,font=("DejaVu Sans",8,"bold")).pack(anchor="w",padx=14,pady=(17,5))
         self.chatlist=tk.Listbox(side,bg=PANEL,fg=FG,selectbackground="#514080",relief="flat",highlightthickness=0,activestyle="none")
@@ -82,7 +81,7 @@ class PiAIWindow:
         menu=tk.Menubutton(head,text="Menu ▾",bg=PANEL2,fg=FG,relief="flat",padx=8,pady=5)
         menu.pack(side="right",padx=5,pady=3)
         options=tk.Menu(menu,tearoff=0)
-        for label,fn in [("New chat",self.new_chat),("Coding assistant",self.toggle_code),("Model manager",self.model_manager),("Settings",self.settings_dialog),("Set up AI engine",self.setup_engine),("About",self.about)]:
+        for label,fn in [("New chat",self.new_chat),("Coding assistant",self.toggle_code),("Model manager",self.model_manager),("Settings",self.settings_dialog),("Set up local engine",self.setup_engine),("About",self.about)]:
             options.add_command(label=label,command=fn)
         menu.configure(menu=options)
         center=tk.Frame(self.root,bg=BG); center.pack(fill="both",expand=True,padx=4,pady=4)
@@ -134,7 +133,7 @@ class PiAIWindow:
         history=self.store.history(self.current_id,1000)
         if not history:
             self.transcript.insert("end","Welcome to PiAI\n","assistant")
-            self.transcript.insert("end","Import a GGUF model, set up llama.cpp, load the model and start chatting.\n","body")
+            self.transcript.insert("end","Choose online AI in Settings, or import a GGUF model for offline chat.\n","body")
         for m in history:
             self.transcript.insert("end",("YOU\n" if m["role"]=="user" else "PIAI\n"),m["role"])
             self.transcript.insert("end",m["content"]+"\n\n","body")
