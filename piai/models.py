@@ -5,8 +5,8 @@ import urllib.request
 from .paths import MODEL_DIR, ensure_directories
 
 
-STARTER_MODEL_URL = "https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q2_k.gguf"
-STARTER_MODEL_NAME = "qwen2.5-0.5b-instruct-q2_k.gguf"
+STARTER_MODEL_URL = "https://huggingface.co/bartowski/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/Qwen2.5-0.5B-Instruct-Q2_K_L.gguf"
+STARTER_MODEL_NAME = "Qwen2.5-0.5B-Instruct-Q2_K_L.gguf"
 
 
 class ModelManager:
