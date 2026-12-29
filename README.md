@@ -1,0 +1,69 @@
+# PiAI — Local AI desktop assistant
+
+PiAI is a Python desktop application for Raspberry Pi OS. It provides a graphical chat and coding interface for local GGUF language models using llama.cpp.
+
+## Requirements
+
+- Raspberry Pi OS with a desktop session
+- Python 3 and Tkinter (`python3-tk`)
+- A compatible `llama-server` executable
+- A GGUF model that fits the device's available memory
+
+The interface is lightweight, but local model inference can be slow or impractical on low-memory Raspberry Pi boards. Raspberry Pi Pico is not supported.
+
+## Install
+
+```bash
+sudo apt update
+sudo apt install -y git python3 python3-tk cmake build-essential
+ git clone https://github.com/logwgiem-oss/Pi-AI.git
+cd Pi-AI
+chmod +x scripts/install-debian.sh
+./scripts/install-debian.sh
+```
+
+Launch PiAI from the desktop application menu, or run `~/.local/bin/piai`.
+
+## Build the local inference engine
+
+```bash
+./scripts/build-llama-cpp.sh
+```
+
+This builds llama.cpp for the current device. It can take a long time. PiAI does not bundle llama.cpp or model files. In Settings, set the path to `llama-server` if it is not detected automatically.
+
+## Add a model
+
+Use Model Manager to import a local `.gguf` file or download a direct HTTPS URL ending in `.gguf`. Check available disk space and choose a model appropriate for your device. Model licences are separate from PiAI's licence.
+
+## Run from source
+
+```bash
+sudo apt install -y python3-tk
+python3 -m piai
+```
+
+## Tests
+
+```bash
+python3 -m unittest discover -s tests -v
+python3 -m compileall -q piai run.py
+```
+
+Tests do not replace testing on a physical Raspberry Pi with a real llama-server and model.
+
+## Project layout
+
+- `piai/` — application modules (UI, local engine, models, settings, database, hardware)
+- `assets/` — application icons
+- `scripts/` — desktop install/uninstall and llama.cpp build helpers
+- `tests/` — automated unit tests
+
+## Data locations
+
+- Settings and conversations: `~/.local/share/piai/`
+- Models: `~/PiAI/models/`
+
+## Licence
+
+MIT. See `LICENSE`.
