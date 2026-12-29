@@ -19,6 +19,7 @@ class PiAIWindow:
     def __init__(self,root):
         self.root=root; self.settings=Settings.load(); self.store=ConversationStore()
         self.models=ModelManager(); self.engine=LocalEngine(self.settings)
+        self.online_engine=OnlineEngine(self.settings)
         self.events=queue.Queue(); self.busy=False; self.mode=tk.StringVar(value="Chat")
         self.selected_model=tk.StringVar(); self.status=tk.StringVar(value="Online AI · no model download needed")
         self.current_id=self.store.create("Chat"); self.logo=None
