@@ -87,6 +87,20 @@ class OnlineEngine:
     def __init__(self, settings):
         self.settings = settings
 
+    def check_connection(self):
+        """Verify the hosted gateway is reachable without sending a prompt."""
+        req = urllib.request.Request(self.URL, method="GET", headers={"User-Agent": "PiAI/0.3"})
+        try:
+            with urllib.request.urlopen(req, timeout=15):
+                return True
+        except urllib.error.HTTPError as exc:
+            # A 401/404/405 response still proves the host is reachable.
+            if exc.code in (401, 404, 405):
+                return True
+            raise RuntimeError(f"Online AI gateway check failed: HTTP {exc.code}") from exc
+        except urllib.error.URLError as exc:
+            raise RuntimeError(f"Cannot reach online AI. Check your internet connection: {exc}") from exc
+
     def chat(self, messages):
         body = json.dumps({
             "model": self.settings.online_model or "kilo-auto/free",
