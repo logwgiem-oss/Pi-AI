@@ -5,10 +5,18 @@ import urllib.request
 from .paths import MODEL_DIR, ensure_directories
 
 
+STARTER_MODEL_URL = "https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q2_k.gguf"
+STARTER_MODEL_NAME = "qwen2.5-0.5b-instruct-q2_k.gguf"
+
+
 class ModelManager:
     def __init__(self):
         ensure_directories()
         self.directory = MODEL_DIR
+
+    def download_starter(self, progress=None):
+        """Download the small Qwen 0.5B Q2_K starter model from its publisher."""
+        return self.download(STARTER_MODEL_URL, progress=progress)
 
     def list_models(self):
         return sorted(self.directory.glob("*.gguf"), key=lambda path: path.name.lower())
