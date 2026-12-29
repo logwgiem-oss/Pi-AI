@@ -71,6 +71,9 @@ class PiAIWindow:
         self._build_chat(center,compact=False)
 
     def _build_compact(self):
+        # Keep the conversation list model available to shared refresh/open methods,
+        # but hide the list on tiny screens to preserve chat space.
+        self.chatlist=tk.Listbox(self.root)
         head=tk.Frame(self.root,bg=PANEL); head.pack(fill="x")
         self.lbl(head,"PiAI",bg=PANEL,font=("DejaVu Sans",13,"bold")).pack(side="left",padx=7,pady=4)
         menu=tk.Menubutton(head,text="Menu ▾",bg=PANEL2,fg=FG,relief="flat",padx=8,pady=5)
