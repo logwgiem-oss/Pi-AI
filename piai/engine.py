@@ -81,18 +81,15 @@ class LocalEngine:
 
 
 class OnlineEngine:
-    """Calls hosted chat models through Hugging Face's OpenAI-compatible router."""
-    URL = "https://router.huggingface.co/v1/chat/completions"
+    """Keyless hosted inference through Kilo's anonymous free-model route."""
+    URL = "https://ai-gateway.kilo.ai/api/v1/chat/completions"
 
     def __init__(self, settings):
         self.settings = settings
 
     def chat(self, messages):
-        token = self.settings.hf_token.strip()
-        if not token:
-            raise RuntimeError("Online AI needs a Hugging Face access token. Open Menu → Settings and add your token.")
         body = json.dumps({
-            "model": self.settings.online_model,
+            "model": self.settings.online_model or "kilo-auto/free",
             "messages": messages,
             "temperature": self.settings.temperature,
             "max_tokens": self.settings.max_tokens,
@@ -100,14 +97,16 @@ class OnlineEngine:
         }).encode("utf-8")
         req = urllib.request.Request(
             self.URL, data=body,
-            headers={"Authorization": "Bearer " + token, "Content-Type": "application/json"},
+            headers={"Content-Type": "application/json", "User-Agent": "PiAI/0.3"},
         )
         try:
             with urllib.request.urlopen(req, timeout=120) as response:
                 data = json.loads(response.read().decode("utf-8"))
             return data["choices"][0]["message"]["content"].strip()
         except urllib.error.HTTPError as exc:
-            detail = exc.read().decode("utf-8", errors="replace")[:700]
+            detail = exc.read().decode("utf-8", errors="replace")[:500]
+            if exc.code == 429:
+                raise RuntimeError("The free online AI service is busy or its shared rate limit was reached. Wait a little and try again.") from exc
             raise RuntimeError(f"Online AI service returned HTTP {exc.code}: {detail}") from exc
         except (urllib.error.URLError, KeyError, IndexError, ValueError) as exc:
             raise RuntimeError(f"Online AI request failed: {exc}") from exc
