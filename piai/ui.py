@@ -24,6 +24,9 @@ class PiAIWindow:
         self.current_id=self.store.create("Chat"); self.logo=None
         self._style(); self._build(); self.refresh_models(); self.refresh_conversations(); self.show_history()
         self.root.after(100,self._poll); self.root.protocol("WM_DELETE_WINDOW",self.close)
+        if not self.models.list_models():
+            # Make model acquisition the first-run path instead of requiring users to find GGUF files.
+            self.root.after(700,self.model_manager)
 
     def _style(self):
         self.root.title("PiAI — Local AI Assistant")
