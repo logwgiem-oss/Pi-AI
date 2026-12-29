@@ -29,13 +29,11 @@ class PiAIWindow:
         self.root.title("PiAI — Local AI Assistant")
         sw = self.root.winfo_screenwidth()
         sh = self.root.winfo_screenheight()
-        self.compact = sw <= 640 or sh <= 400
-        if self.compact:
-            self.root.geometry(f"{min(sw,480)}x{min(sh,320)}")
-            self.root.minsize(320,240)
-        else:
-            self.root.geometry("1120x740")
-            self.root.minsize(780,560)
+        self.compact = sw <= 800 or sh <= 600
+        width = min(sw, 1120)
+        height = min(sh, 740)
+        self.root.geometry(f"{width}x{height}+0+0")
+        self.root.minsize(min(sw, 320), min(sh, 240))
         self.root.configure(bg=BG)
         style=ttk.Style()
         try: style.theme_use("clam")
