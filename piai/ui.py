@@ -5,7 +5,7 @@ import tkinter as tk
 from tkinter import ttk, filedialog, messagebox, simpledialog
 from .config import Settings
 from .database import ConversationStore
-from .engine import LocalEngine
+from .engine import LocalEngine, OnlineEngine
 from .hardware import detect_hardware, model_advice
 from .installer import install_engine
 from .models import ModelManager
@@ -175,7 +175,8 @@ class PiAIWindow:
         text=self.input.get("1.0","end").strip()
         if not text:return
         name=self.selected_model.get()
-        if not name:messagebox.showinfo("No model","Open Model Manager and import a GGUF model first.");return
+        if not self.settings.online_mode and not name:
+            messagebox.showinfo("No model","Choose online AI in Settings or import a GGUF model.");return
         self.input.delete("1.0","end"); cid=self.current_id
         self.append("user",text); self.store.add_message(cid,"user",text); self.store.set_title_if_new(cid,text); self.refresh_conversations()
         system=CODE_PROMPT if self.mode.get()=="Coding assistant" else CHAT_PROMPT
@@ -183,8 +184,11 @@ class PiAIWindow:
         model=self.models.directory/name; self.busy=True; self.send_button.configure(state="disabled",text="Thinking…")
         def worker():
             try:
-                self.engine.start(model)
-                answer=self.engine.chat(messages)
+                if self.settings.online_mode:
+                    answer=self.online_engine.chat(messages)
+                else:
+                    self.engine.start(model)
+                    answer=self.engine.chat(messages)
                 self.store.add_message(cid,"assistant",answer)
                 self.events.put(("answer",answer))
             except Exception as e:self.events.put(("error",str(e)))
@@ -195,7 +199,7 @@ class PiAIWindow:
             while True:
                 kind,value=self.events.get_nowait()
                 if kind=="answer":
-                    self.append("assistant",value); self.status.set("Ready · local inference")
+                    self.append("assistant",value); self.status.set("Ready · " + ("online AI" if self.settings.online_mode else "local inference"))
                     self.busy=False; self.send_button.configure(state="normal",text="Send ↗")
                 elif kind=="status":self.status.set(value)
                 elif kind=="error":
@@ -257,19 +261,29 @@ class PiAIWindow:
         threading.Thread(target=worker,daemon=True).start()
 
     def settings_dialog(self):
-        w=tk.Toplevel(self.root);w.title("PiAI Settings");w.geometry("500x340");w.configure(bg=BG)
-        fields={}
-        for key,label in [("server_path","llama-server path"),("port","Local port"),("context_size","Context size"),("threads","CPU threads (0 = automatic)")]:
-            self.lbl(w,label,bg=BG).pack(anchor="w",padx=16,pady=(10,2))
-            ent=tk.Entry(w,bg=PANEL2,fg=FG,insertbackground=FG,relief="flat");ent.insert(0,str(getattr(self.settings,key)));ent.pack(fill="x",padx=16,ipady=6);fields[key]=ent
+        w=tk.Toplevel(self.root);w.title("PiAI Settings")
+        sw,sh=self.root.winfo_screenwidth(),self.root.winfo_screenheight()
+        compact=sw<=640 or sh<=400
+        w.geometry(f"{min(sw,560)}x{min(sh,420)}" if not compact else f"{sw}x{sh}")
+        w.configure(bg=BG)
+        self.lbl(w,"AI CONNECTION",bg=BG,font=("DejaVu Sans",12,"bold")).pack(anchor="w",padx=12,pady=(10,5))
+        online=tk.BooleanVar(value=self.settings.online_mode)
+        tk.Checkbutton(w,text="Use online AI (recommended for Raspberry Pi 3)",variable=online,bg=BG,fg=FG,selectcolor=PANEL2,activebackground=BG,activeforeground=FG).pack(anchor="w",padx=12,pady=4)
+        self.lbl(w,"Hugging Face access token",bg=BG).pack(anchor="w",padx=12,pady=(7,2))
+        token=tk.Entry(w,bg=PANEL2,fg=FG,insertbackground=FG,show="•",relief="flat")
+        token.insert(0,self.settings.hf_token);token.pack(fill="x",padx=12,ipady=7)
+        self.lbl(w,"Online model ID",bg=BG).pack(anchor="w",padx=12,pady=(7,2))
+        model=tk.Entry(w,bg=PANEL2,fg=FG,insertbackground=FG,relief="flat")
+        model.insert(0,self.settings.online_model);model.pack(fill="x",padx=12,ipady=7)
+        self.lbl(w,"Online use needs internet and a Hugging Face token. Provider access may use paid credits; check pricing before using it. Keep your token private.",bg=BG,fg=MUTED,wraplength=max(190,sw-30),justify="left").pack(anchor="w",padx=12,pady=8)
         def save():
-            try:
-                self.settings.server_path=fields["server_path"].get().strip()
-                self.settings.port=int(fields["port"].get());self.settings.context_size=int(fields["context_size"].get());self.settings.threads=int(fields["threads"].get())
-                if not 1024<=self.settings.port<=65535 or not 256<=self.settings.context_size<=131072 or self.settings.threads<0:raise ValueError()
-                self.settings.save();self.engine.stop();self.engine.settings=self.settings;w.destroy()
-            except ValueError:messagebox.showerror("Invalid settings","Check port, context size and thread count.",parent=w)
-        self.btn(w,"Save settings",save,True).pack(anchor="e",padx=16,pady=14)
+            self.settings.online_mode=online.get()
+            self.settings.hf_token=token.get().strip()
+            self.settings.online_model=model.get().strip() or "Qwen/Qwen2.5-7B-Instruct"
+            self.settings.save();self.online_engine.settings=self.settings
+            self.status.set("Online AI selected" if self.settings.online_mode else "Local AI selected")
+            w.destroy()
+        self.btn(w,"Save settings",save,True).pack(anchor="e",padx=12,pady=10)
 
     def about(self):
         hw=detect_hardware()
