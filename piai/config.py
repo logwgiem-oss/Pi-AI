@@ -16,7 +16,7 @@ class Settings:
     max_tokens: int = 700
     online_mode: bool = True
     hf_token: str = ""
-    online_model: str = "Qwen/Qwen2.5-7B-Instruct"
+    online_model: str = "kilo-auto/free"
 
     @classmethod
     def load(cls):
