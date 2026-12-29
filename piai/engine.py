@@ -78,3 +78,36 @@ class LocalEngine:
             return data["choices"][0]["message"]["content"].strip()
         except (urllib.error.URLError, KeyError, IndexError, ValueError) as exc:
             raise RuntimeError(f"Local AI request failed: {exc}") from exc
+
+
+class OnlineEngine:
+    """Calls hosted chat models through Hugging Face's OpenAI-compatible router."""
+    URL = "https://router.huggingface.co/v1/chat/completions"
+
+    def __init__(self, settings):
+        self.settings = settings
+
+    def chat(self, messages):
+        token = self.settings.hf_token.strip()
+        if not token:
+            raise RuntimeError("Online AI needs a Hugging Face access token. Open Menu → Settings and add your token.")
+        body = json.dumps({
+            "model": self.settings.online_model,
+            "messages": messages,
+            "temperature": self.settings.temperature,
+            "max_tokens": self.settings.max_tokens,
+            "stream": False,
+        }).encode("utf-8")
+        req = urllib.request.Request(
+            self.URL, data=body,
+            headers={"Authorization": "Bearer " + token, "Content-Type": "application/json"},
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=120) as response:
+                data = json.loads(response.read().decode("utf-8"))
+            return data["choices"][0]["message"]["content"].strip()
+        except urllib.error.HTTPError as exc:
+            detail = exc.read().decode("utf-8", errors="replace")[:700]
+            raise RuntimeError(f"Online AI service returned HTTP {exc.code}: {detail}") from exc
+        except (urllib.error.URLError, KeyError, IndexError, ValueError) as exc:
+            raise RuntimeError(f"Online AI request failed: {exc}") from exc
