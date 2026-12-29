@@ -215,7 +215,7 @@ class PiAIWindow:
         hw=detect_hardware()
         self.lbl(w,f"{hw['model']} · {hw['ram_mb'] or '?'} MB RAM",bg=BG,fg=MUTED,wraplength=max(180,sw-30)).pack(anchor="w",padx=8 if compact else 17)
         self.lbl(w,model_advice(hw["ram_mb"]),bg=BG,fg=TEAL,wraplength=max(180,sw-30),justify="left").pack(anchor="w",padx=8 if compact else 17,pady=5)
-        self.lbl(w,"Starter model: Qwen2.5 0.5B Q2_K · about 415 MB download. Small, but may still be slow or too large for a 1 GB Pi 3.",bg=BG,fg=MUTED,wraplength=max(180,sw-30),justify="left").pack(anchor="w",padx=8 if compact else 17)
+        self.lbl(w,"Starter download: Qwen2.5 0.5B Q2_K_L · about 339 MB. It is a small model; Pi 3 inference may still be slow.",bg=BG,fg=MUTED,wraplength=max(180,sw-30),justify="left").pack(anchor="w",padx=8 if compact else 17)
         listing=tk.Listbox(w,bg=PANEL,fg=FG,selectbackground=PURPLE,relief="flat"); listing.pack(fill="both",expand=True,padx=8 if compact else 17,pady=7)
         def refresh():
             listing.delete(0,"end")
@@ -223,9 +223,9 @@ class PiAIWindow:
         refresh()
         row=tk.Frame(w,bg=BG);row.pack(fill="x",padx=8 if compact else 17,pady=(0,8))
         def starter():
-            if any(p.name == "qwen2.5-0.5b-instruct-q2_k.gguf" for p in self.models.list_models()):
+            if any(p.name == "Qwen2.5-0.5B-Instruct-Q2_K_L.gguf" for p in self.models.list_models()):
                 self.status.set("Starter model already downloaded"); return
-            if not messagebox.askyesno("Download starter model","Download the 0.5B starter model (about 415 MB)? It needs internet and free storage. Performance on Pi 3 may be very slow.",parent=w): return
+            if not messagebox.askyesno("Download starter model","Download the 0.5B starter model (about 339 MB)? It needs internet and free storage. Performance on Pi 3 may be very slow.",parent=w): return
             self.status.set("Downloading starter model…")
             def progress(done,total): self.events.put(("download",f"Model download: {done/1e6:.0f} MB"))
             def worker():
