@@ -1,0 +1,229 @@
+"""Tkinter desktop interface for PiAI. UI actions delegate to the engine and storage modules."""
+import queue, threading, subprocess
+from pathlib import Path
+import tkinter as tk
+from tkinter import ttk, filedialog, messagebox, simpledialog
+from .config import Settings
+from .database import ConversationStore
+from .engine import LocalEngine
+from .hardware import detect_hardware, model_advice
+from .installer import install_engine
+from .models import ModelManager
+
+BG="#10121A"; PANEL="#191D2A"; PANEL2="#252B3B"; FG="#F4F5FA"; MUTED="#A8AEC1"; PURPLE="#8B5CF6"; TEAL="#42DCC5"
+CHAT_PROMPT="You are PiAI, a helpful assistant running locally on this device. Be accurate, clear and honest."
+CODE_PROMPT="You are PiAI Coding Assistant. Help write, explain and debug code. Give clear, complete examples. Never claim code was run unless it was."
+
+class PiAIWindow:
+    """Builds the main desktop window and coordinates background tasks."""
+    def __init__(self,root):
+        self.root=root; self.settings=Settings.load(); self.store=ConversationStore()
+        self.models=ModelManager(); self.engine=LocalEngine(self.settings)
+        self.events=queue.Queue(); self.busy=False; self.mode=tk.StringVar(value="Chat")
+        self.selected_model=tk.StringVar(); self.status=tk.StringVar(value="Offline · choose a model")
+        self.current_id=self.store.create("Chat"); self.logo=None
+        self._style(); self._build(); self.refresh_models(); self.refresh_conversations(); self.show_history()
+        self.root.after(100,self._poll); self.root.protocol("WM_DELETE_WINDOW",self.close)
+
+    def _style(self):
+        self.root.title("PiAI — Local AI Assistant"); self.root.geometry("1120x740"); self.root.minsize(780,560); self.root.configure(bg=BG)
+        style=ttk.Style()
+        try: style.theme_use("clam")
+        except tk.TclError: pass
+        style.configure("TCombobox",fieldbackground=PANEL2,background=PANEL2,foreground=FG)
+        style.map("TCombobox",fieldbackground=[("readonly",PANEL2)],foreground=[("readonly",FG)])
+
+    def lbl(self,parent,text,**kw):
+        return tk.Label(parent,text=text,bg=kw.pop("bg",parent.cget("bg")),fg=kw.pop("fg",FG),
+                        font=kw.pop("font",("DejaVu Sans",10)),**kw)
+    def btn(self,parent,text,command,primary=False):
+        return tk.Button(parent,text=text,command=command,bg=PURPLE if primary else PANEL2,fg="white" if primary else FG,
+            activebackground="#7046D0",activeforeground="white",relief="flat",bd=0,padx=12,pady=9,
+            font=("DejaVu Sans",9,"bold" if primary else "normal"),cursor="hand2")
+
+    def _build(self):
+        head=tk.Frame(self.root,bg=PANEL); head.pack(fill="x")
+        # The logo is optional; the UI remains usable if an icon image is not installed.
+        try:
+            self.logo=tk.PhotoImage(file=str(Path(__file__).resolve().parent.parent/"assets/icon-64.png"))
+            self.root.iconphoto(True,self.logo); tk.Label(head,image=self.logo,bg=PANEL).pack(side="left",padx=(14,7),pady=5)
+        except Exception: pass
+        self.lbl(head,"PiAI",bg=PANEL,font=("DejaVu Sans",19,"bold")).pack(side="left",pady=10)
+        self.lbl(head,"LOCAL AI · PRIVATE BY DESIGN",bg=PANEL,fg=TEAL,font=("DejaVu Sans",8,"bold")).pack(side="left",padx=16)
+        self.lbl(head,"v0.3.0",bg=PANEL,fg=MUTED,font=("DejaVu Sans",8)).pack(side="right",padx=16)
+        main=tk.Frame(self.root,bg=BG); main.pack(fill="both",expand=True,padx=12,pady=12)
+        side=tk.Frame(main,bg=PANEL,width=215); side.pack(side="left",fill="y",padx=(0,10)); side.pack_propagate(False)
+        self.lbl(side,"WORKSPACE",bg=PANEL,fg=MUTED,font=("DejaVu Sans",8,"bold")).pack(anchor="w",padx=14,pady=(15,8))
+        for t,fn in [("＋  New chat",self.new_chat),("⌘  Coding assistant",self.toggle_code),("▣  Model manager",self.model_manager),("⚙  Settings",self.settings_dialog),("⬇  Setup AI engine",self.setup_engine),("ⓘ  About",self.about)]:
+            self.btn(side,t,fn).pack(fill="x",padx=9,pady=3)
+        self.lbl(side,"RECENT CONVERSATIONS",bg=PANEL,fg=MUTED,font=("DejaVu Sans",8,"bold")).pack(anchor="w",padx=14,pady=(17,5))
+        self.chatlist=tk.Listbox(side,bg=PANEL,fg=FG,selectbackground="#514080",relief="flat",highlightthickness=0,activestyle="none")
+        self.chatlist.pack(fill="both",expand=True,padx=9,pady=5); self.chatlist.bind("<<ListboxSelect>>",self.open_conversation)
+        tk.Label(side,textvariable=self.status,bg=PANEL,fg=TEAL,wraplength=185,justify="left").pack(anchor="w",padx=13,pady=12)
+        center=tk.Frame(main,bg=BG); center.pack(side="left",fill="both",expand=True)
+        bar=tk.Frame(center,bg=BG); bar.pack(fill="x",pady=(0,8))
+        self.lbl(bar,"Mode",bg=BG,fg=MUTED).pack(side="left")
+        modebox=ttk.Combobox(bar,textvariable=self.mode,values=["Chat","Coding assistant"],state="readonly",width=18)
+        modebox.pack(side="left",padx=7); modebox.bind("<<ComboboxSelected>>",lambda e:self.new_chat())
+        self.modelbox=ttk.Combobox(bar,textvariable=self.selected_model,state="readonly",width=29); self.modelbox.pack(side="left",padx=(12,6))
+        self.btn(bar,"Load model",self.load_model,True).pack(side="left")
+        self.transcript=tk.Text(center,bg=PANEL,fg=FG,insertbackground=FG,relief="flat",wrap="word",padx=18,pady=15,
+                                font=("DejaVu Sans",10),state="disabled")
+        self.transcript.pack(fill="both",expand=True)
+        self.transcript.tag_configure("user",foreground="#BFC9FF",font=("DejaVu Sans",10,"bold"),spacing1=8)
+        self.transcript.tag_configure("assistant",foreground=TEAL,font=("DejaVu Sans",10,"bold"),spacing1=8)
+        self.transcript.tag_configure("body",foreground=FG,spacing3=9)
+        compose=tk.Frame(center,bg=PANEL,padx=10,pady=10); compose.pack(fill="x",pady=(9,0))
+        self.input=tk.Text(compose,height=3,bg=PANEL2,fg=FG,insertbackground=FG,relief="flat",wrap="word",padx=10,pady=8)
+        self.input.pack(side="left",fill="x",expand=True); self.input.bind("<Control-Return>",self.send_key)
+        self.send_button=self.btn(compose,"Send ↗",self.send,True); self.send_button.pack(side="right",padx=(8,0),fill="y")
+        self.lbl(center,"Ctrl + Enter to send · Your chat history is stored on this device",bg=BG,fg=MUTED,font=("DejaVu Sans",8)).pack(anchor="w",pady=(7,0))
+
+    def append(self,role,text):
+        self.transcript.configure(state="normal")
+        self.transcript.insert("end",("YOU\n" if role=="user" else "PIAI\n"),role)
+        self.transcript.insert("end",text+"\n\n","body")
+        self.transcript.configure(state="disabled"); self.transcript.see("end")
+
+    def show_history(self):
+        self.transcript.configure(state="normal"); self.transcript.delete("1.0","end")
+        history=self.store.history(self.current_id,1000)
+        if not history:
+            self.transcript.insert("end","Welcome to PiAI\n","assistant")
+            self.transcript.insert("end","Import a GGUF model, set up llama.cpp, load the model and start chatting.\n","body")
+        for m in history:
+            self.transcript.insert("end",("YOU\n" if m["role"]=="user" else "PIAI\n"),m["role"])
+            self.transcript.insert("end",m["content"]+"\n\n","body")
+        self.transcript.configure(state="disabled"); self.transcript.see("end")
+
+    def refresh_conversations(self):
+        self.rows=self.store.list_conversations(); self.chatlist.delete(0,"end")
+        for _,title,mode in self.rows:self.chatlist.insert("end",title[:27])
+
+    def new_chat(self):
+        self.current_id=self.store.create(self.mode.get()); self.refresh_conversations(); self.show_history()
+    def toggle_code(self):
+        self.mode.set("Coding assistant" if self.mode.get()=="Chat" else "Chat"); self.new_chat()
+    def open_conversation(self,_=None):
+        sel=self.chatlist.curselection()
+        if sel:
+            self.current_id,self_title,self_mode=self.rows[sel[0]]
+            self.mode.set(self_mode); self.show_history()
+
+    def refresh_models(self):
+        names=[p.name for p in self.models.list_models()]
+        self.modelbox["values"]=names
+        if self.selected_model.get() not in names:self.selected_model.set(names[0] if names else "")
+
+    def load_model(self):
+        name=self.selected_model.get()
+        if not name: messagebox.showinfo("PiAI","Import a GGUF model first."); return
+        path=self.models.directory/name
+        self.status.set("Loading model…")
+        def worker():
+            try:self.engine.start(path); self.events.put(("status",f"Ready · {name}"))
+            except Exception as e:self.events.put(("error",str(e)))
+        threading.Thread(target=worker,daemon=True).start()
+
+    def send_key(self,_):self.send(); return "break"
+    def send(self):
+        if self.busy:return
+        text=self.input.get("1.0","end").strip()
+        if not text:return
+        name=self.selected_model.get()
+        if not name:messagebox.showinfo("No model","Open Model Manager and import a GGUF model first.");return
+        self.input.delete("1.0","end"); cid=self.current_id
+        self.append("user",text); self.store.add_message(cid,"user",text); self.store.set_title_if_new(cid,text); self.refresh_conversations()
+        system=CODE_PROMPT if self.mode.get()=="Coding assistant" else CHAT_PROMPT
+        messages=[{"role":"system","content":system}]+self.store.history(cid,30)
+        model=self.models.directory/name; self.busy=True; self.send_button.configure(state="disabled",text="Thinking…")
+        def worker():
+            try:
+                self.engine.start(model)
+                answer=self.engine.chat(messages)
+                self.store.add_message(cid,"assistant",answer)
+                self.events.put(("answer",answer))
+            except Exception as e:self.events.put(("error",str(e)))
+        threading.Thread(target=worker,daemon=True).start()
+
+    def _poll(self):
+        try:
+            while True:
+                kind,value=self.events.get_nowait()
+                if kind=="answer":
+                    self.append("assistant",value); self.status.set("Ready · local inference")
+                    self.busy=False; self.send_button.configure(state="normal",text="Send ↗")
+                elif kind=="status":self.status.set(value)
+                elif kind=="error":
+                    self.status.set("Engine needs attention"); messagebox.showerror("PiAI",value)
+                    self.busy=False; self.send_button.configure(state="normal",text="Send ↗")
+                elif kind=="download":self.status.set(value)
+                elif kind=="downloaded":self.refresh_models(); self.status.set("Model download complete")
+                elif kind=="engine_installed":self.settings.server_path=value; self.settings.save(); self.engine.settings=self.settings; self.status.set("llama-server installed")
+                elif kind=="engine_error":messagebox.showerror("Engine setup failed",value); self.status.set("Engine setup failed")
+        except queue.Empty:pass
+        self.root.after(100,self._poll)
+
+    def model_manager(self):
+        w=tk.Toplevel(self.root); w.title("PiAI Model Manager"); w.geometry("680x480"); w.configure(bg=BG)
+        self.lbl(w,"LOCAL MODEL LIBRARY",bg=BG,font=("DejaVu Sans",14,"bold")).pack(anchor="w",padx=17,pady=(16,5))
+        hw=detect_hardware()
+        self.lbl(w,f"{hw['model']} · {hw['ram_mb'] or 'Unknown'} MB RAM · {hw['architecture']} ({hw['bits']})",bg=BG,fg=MUTED).pack(anchor="w",padx=17)
+        self.lbl(w,model_advice(hw["ram_mb"]),bg=BG,fg=TEAL,wraplength=630,justify="left").pack(anchor="w",padx=17,pady=8)
+        self.lbl(w,f"Models are stored in {self.models.directory}",bg=BG,fg=MUTED,wraplength=630).pack(anchor="w",padx=17)
+        listing=tk.Listbox(w,bg=PANEL,fg=FG,selectbackground=PURPLE,relief="flat"); listing.pack(fill="both",expand=True,padx=17,pady=10)
+        def refresh():
+            listing.delete(0,"end")
+            for p in self.models.list_models():listing.insert("end",f"{p.name}   ·   {p.stat().st_size/1e9:.2f} GB")
+        refresh()
+        row=tk.Frame(w,bg=BG);row.pack(fill="x",padx=17,pady=(0,14))
+        def import_file():
+            path=filedialog.askopenfilename(parent=w,filetypes=[("GGUF models","*.gguf")])
+            if path:
+                try:self.models.import_model(path);refresh();self.refresh_models()
+                except Exception as e:messagebox.showerror("Import failed",str(e),parent=w)
+        self.btn(row,"Import GGUF",import_file,True).pack(side="left")
+        def download():
+            url=simpledialog.askstring("Download model","Paste a direct HTTPS URL ending in .gguf. Only use a model source you trust.",parent=w)
+            if not url:return
+            self.status.set("Downloading model…")
+            def progress(done,total):self.events.put(("download",f"Downloaded {done/1e9:.2f} GB"+(f" / {total/1e9:.2f} GB" if total else "")))
+            def worker():
+                try:
+                    path=self.models.download(url,progress);self.events.put(("downloaded",str(path)))
+                except Exception as e:self.events.put(("error",f"Model download failed: {e}"))
+            threading.Thread(target=worker,daemon=True).start()
+        self.btn(row,"Download from URL",download).pack(side="left",padx=8)
+        self.btn(row,"Open folder",lambda:subprocess.Popen(["xdg-open",str(self.models.directory)])).pack(side="right")
+
+    def setup_engine(self):
+        if not messagebox.askyesno("Build local AI engine","This downloads llama.cpp source and compiles llama-server on this Raspberry Pi. It can take a long time and requires internet, storage, a C++ compiler and CMake. Continue?"):return
+        self.status.set("Building llama.cpp…")
+        def worker():
+            try:
+                binary=install_engine()
+                self.events.put(("engine_installed",str(binary)))
+            except Exception as e:self.events.put(("engine_error",str(e)))
+        threading.Thread(target=worker,daemon=True).start()
+
+    def settings_dialog(self):
+        w=tk.Toplevel(self.root);w.title("PiAI Settings");w.geometry("500x340");w.configure(bg=BG)
+        fields={}
+        for key,label in [("server_path","llama-server path"),("port","Local port"),("context_size","Context size"),("threads","CPU threads (0 = automatic)")]:
+            self.lbl(w,label,bg=BG).pack(anchor="w",padx=16,pady=(10,2))
+            ent=tk.Entry(w,bg=PANEL2,fg=FG,insertbackground=FG,relief="flat");ent.insert(0,str(getattr(self.settings,key)));ent.pack(fill="x",padx=16,ipady=6);fields[key]=ent
+        def save():
+            try:
+                self.settings.server_path=fields["server_path"].get().strip()
+                self.settings.port=int(fields["port"].get());self.settings.context_size=int(fields["context_size"].get());self.settings.threads=int(fields["threads"].get())
+                if not 1024<=self.settings.port<=65535 or not 256<=self.settings.context_size<=131072 or self.settings.threads<0:raise ValueError()
+                self.settings.save();self.engine.stop();self.engine.settings=self.settings;w.destroy()
+            except ValueError:messagebox.showerror("Invalid settings","Check port, context size and thread count.",parent=w)
+        self.btn(w,"Save settings",save,True).pack(anchor="e",padx=16,pady=14)
+
+    def about(self):
+        hw=detect_hardware()
+        messagebox.showinfo("About PiAI",f"PiAI 0.3.0\nLocal-first AI desktop assistant\n\n{hw['model']}\n{hw['ram_mb']} MB RAM · {hw['architecture']}\n\nInference powered by llama.cpp.")
+
+    def close(self):
+        self.engine.stop();self.store.close();self.root.destroy()
