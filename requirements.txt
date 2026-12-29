@@ -1,0 +1,2 @@
+# PiAI uses Python standard-library modules only.
+# Tkinter is supplied by Raspberry Pi OS via the python3-tk package.
