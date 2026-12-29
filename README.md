@@ -4,25 +4,25 @@ PiAI is a Python desktop application for Raspberry Pi OS. It provides a graphica
 
 ## Requirements
 
-- Raspberry Pi OS with a desktop session
+- Raspberry Pi OS with a graphical desktop session (32-bit or 64-bit Python supported where the OS provides Tkinter)
 - Python 3 and Tkinter (`python3-tk`)
 - A compatible `llama-server` executable
 - A GGUF model that fits the device's available memory
 
-The interface is lightweight, but local model inference can be slow or impractical on low-memory Raspberry Pi boards. Raspberry Pi Pico is not supported.
+The interface is lightweight and can run on Raspberry Pi boards that support Raspberry Pi OS Desktop, Python 3 and Tkinter. Local model inference speed and usable model size vary greatly with the board's CPU and RAM; older/low-memory boards may run the interface but may not run useful language models. Raspberry Pi Pico is not supported.
 
 ## Install
 
 ```bash
 sudo apt update
 sudo apt install -y git python3 python3-tk cmake build-essential
- git clone https://github.com/logwgiem-oss/Pi-AI.git
+git clone https://github.com/logwgiem-oss/Pi-AI.git
 cd Pi-AI
 chmod +x scripts/install-debian.sh
 ./scripts/install-debian.sh
 ```
 
-Launch PiAI from the desktop application menu, or run `~/.local/bin/piai`.
+The installer creates an Applications-menu entry and a `PiAI.desktop` shortcut on the Desktop (where supported). Open it from the menu or double-click the desktop shortcut. It opens a normal application window, not a terminal.
 
 ## Build the local inference engine
 
