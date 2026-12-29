@@ -20,7 +20,7 @@ class PiAIWindow:
         self.root=root; self.settings=Settings.load(); self.store=ConversationStore()
         self.models=ModelManager(); self.engine=LocalEngine(self.settings)
         self.events=queue.Queue(); self.busy=False; self.mode=tk.StringVar(value="Chat")
-        self.selected_model=tk.StringVar(); self.status=tk.StringVar(value="Offline · choose a model")
+        self.selected_model=tk.StringVar(); self.status=tk.StringVar(value="Online AI · no model download needed")
         self.current_id=self.store.create("Chat"); self.logo=None
         self._style(); self._build(); self.refresh_models(); self.refresh_conversations(); self.show_history()
         self.root.after(100,self._poll); self.root.protocol("WM_DELETE_WINDOW",self.close)
@@ -159,8 +159,11 @@ class PiAIWindow:
         if self.selected_model.get() not in names:self.selected_model.set(names[0] if names else "")
 
     def load_model(self):
+        if self.settings.online_mode:
+            self.status.set("Online AI ready · no GGUF model needed")
+            return
         name=self.selected_model.get()
-        if not name: messagebox.showinfo("PiAI","Import a GGUF model first."); return
+        if not name: messagebox.showinfo("PiAI","Switch to local AI in Settings to load a GGUF model."); return
         path=self.models.directory/name
         self.status.set("Loading model…")
         def worker():
