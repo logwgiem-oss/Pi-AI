@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Installs PiAI into the current user's local application directory.
-# It also creates a desktop-menu entry so normal launching needs no terminal.
+# It creates a desktop-menu entry with PiAI's own icon and launches a normal window.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
@@ -13,23 +13,35 @@ fi
 DEST="$HOME/.local/opt/piai"
 BIN="$HOME/.local/bin"
 APPS="$HOME/.local/share/applications"
-mkdir -p "$DEST/piai" "$BIN" "$APPS"
+ICON_DIR="$HOME/.local/share/icons/hicolor/scalable/apps"
+mkdir -p "$DEST/piai" "$BIN" "$APPS" "$ICON_DIR" "$DEST/assets"
 cp "$ROOT"/piai/*.py "$DEST/piai/"
 
-# The app can run without a custom image; use the desktop's generic utility icon.
+# Install the scalable PiAI icon in the user's icon theme.
+if [[ -f "$ROOT/assets/piai.svg" ]]; then
+  install -m 0644 "$ROOT/assets/piai.svg" "$ICON_DIR/piai.svg"
+  ICON_NAME="piai"
+else
+  echo "Warning: assets/piai.svg not found; using the generic app icon."
+  ICON_NAME="applications-science"
+fi
+
+# Create a launcher so the app can be opened from the desktop menu.
 cat > "$BIN/piai" <<EOF
 #!/usr/bin/env bash
 cd "$DEST"
 exec python3 -m piai "\$@"
 EOF
 chmod +x "$BIN/piai"
+
+# Terminal=false gives PiAI its own desktop window instead of a terminal window.
 cat > "$APPS/piai.desktop" <<EOF
 [Desktop Entry]
 Type=Application
 Name=PiAI
 Comment=Private local AI assistant
 Exec=$BIN/piai
-Icon=applications-science
+Icon=$ICON_NAME
 Terminal=false
 Categories=Utility;Development;
 StartupNotify=true
