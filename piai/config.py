@@ -24,7 +24,14 @@ class Settings:
         try:
             raw = json.loads(CONFIG_FILE.read_text())
             allowed = {k: v for k, v in raw.items() if k in cls.__dataclass_fields__}
-            return cls(**allowed)
+            settings = cls(**allowed)
+            if raw.get("connection_mode_version", 0) < 1:
+                settings.online_mode = True
+                raw["online_mode"] = True
+                raw["online_model"] = "kilo-auto/free"
+                raw["connection_mode_version"] = 1
+                CONFIG_FILE.write_text(json.dumps(raw, indent=2))
+            return settings
         except (OSError, ValueError, TypeError):
             return cls()
 
