@@ -263,24 +263,17 @@ class PiAIWindow:
         w=tk.Toplevel(self.root);w.title("PiAI Settings")
         sw,sh=self.root.winfo_screenwidth(),self.root.winfo_screenheight()
         compact=sw<=640 or sh<=400
-        w.geometry(f"{min(sw,560)}x{min(sh,420)}" if not compact else f"{sw}x{sh}")
+        w.geometry(f"{min(sw,480)}x{min(sh,260)}" if not compact else f"{sw}x{sh}")
         w.configure(bg=BG)
         self.lbl(w,"AI CONNECTION",bg=BG,font=("DejaVu Sans",12,"bold")).pack(anchor="w",padx=12,pady=(10,5))
         online=tk.BooleanVar(value=self.settings.online_mode)
-        tk.Checkbutton(w,text="Use online AI (recommended for Raspberry Pi 3)",variable=online,bg=BG,fg=FG,selectcolor=PANEL2,activebackground=BG,activeforeground=FG).pack(anchor="w",padx=12,pady=4)
-        self.lbl(w,"Hugging Face access token",bg=BG).pack(anchor="w",padx=12,pady=(7,2))
-        token=tk.Entry(w,bg=PANEL2,fg=FG,insertbackground=FG,show="•",relief="flat")
-        token.insert(0,self.settings.hf_token);token.pack(fill="x",padx=12,ipady=7)
-        self.lbl(w,"Online model ID",bg=BG).pack(anchor="w",padx=12,pady=(7,2))
-        model=tk.Entry(w,bg=PANEL2,fg=FG,insertbackground=FG,relief="flat")
-        model.insert(0,self.settings.online_model);model.pack(fill="x",padx=12,ipady=7)
-        self.lbl(w,"Online use needs internet and a Hugging Face token. Provider access may use paid credits; check pricing before using it. Keep your token private.",bg=BG,fg=MUTED,wraplength=max(190,sw-30),justify="left").pack(anchor="w",padx=12,pady=8)
+        tk.Checkbutton(w,text="Use free online AI (no token needed)",variable=online,bg=BG,fg=FG,selectcolor=PANEL2,activebackground=BG,activeforeground=FG).pack(anchor="w",padx=12,pady=6)
+        self.lbl(w,"PiAI uses Kilo's anonymous free-model route. Internet required. Free access is rate-limited (currently up to 200 requests/hour per IP) and can be busy. Do not send private information.",bg=BG,fg=MUTED,wraplength=max(190,sw-30),justify="left").pack(anchor="w",padx=12,pady=8)
         def save():
             self.settings.online_mode=online.get()
-            self.settings.hf_token=token.get().strip()
-            self.settings.online_model=model.get().strip() or "Qwen/Qwen2.5-7B-Instruct"
+            self.settings.online_model="kilo-auto/free"
             self.settings.save();self.online_engine.settings=self.settings
-            self.status.set("Online AI selected" if self.settings.online_mode else "Local AI selected")
+            self.status.set("Free online AI selected" if self.settings.online_mode else "Local AI selected")
             w.destroy()
         self.btn(w,"Save settings",save,True).pack(anchor="e",padx=12,pady=10)
 
