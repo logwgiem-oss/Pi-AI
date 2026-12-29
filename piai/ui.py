@@ -205,36 +205,42 @@ class PiAIWindow:
         self.root.after(100,self._poll)
 
     def model_manager(self):
-        w=tk.Toplevel(self.root); w.title("PiAI Model Manager"); w.geometry("680x480"); w.configure(bg=BG)
-        self.lbl(w,"LOCAL MODEL LIBRARY",bg=BG,font=("DejaVu Sans",14,"bold")).pack(anchor="w",padx=17,pady=(16,5))
+        w=tk.Toplevel(self.root); w.title("PiAI Model Manager")
+        sw,sh=self.root.winfo_screenwidth(),self.root.winfo_screenheight()
+        compact=sw<=640 or sh<=400
+        w.geometry(f"{min(sw,680)}x{min(sh,480)}" if not compact else f"{sw}x{sh}")
+        w.configure(bg=BG)
+        self.lbl(w,"MODEL LIBRARY",bg=BG,font=("DejaVu Sans",12 if compact else 14,"bold")).pack(anchor="w",padx=8 if compact else 17,pady=(8,4))
         hw=detect_hardware()
-        self.lbl(w,f"{hw['model']} · {hw['ram_mb'] or 'Unknown'} MB RAM · {hw['architecture']} ({hw['bits']})",bg=BG,fg=MUTED).pack(anchor="w",padx=17)
-        self.lbl(w,model_advice(hw["ram_mb"]),bg=BG,fg=TEAL,wraplength=630,justify="left").pack(anchor="w",padx=17,pady=8)
-        self.lbl(w,f"Models are stored in {self.models.directory}",bg=BG,fg=MUTED,wraplength=630).pack(anchor="w",padx=17)
-        listing=tk.Listbox(w,bg=PANEL,fg=FG,selectbackground=PURPLE,relief="flat"); listing.pack(fill="both",expand=True,padx=17,pady=10)
+        self.lbl(w,f"{hw['model']} · {hw['ram_mb'] or '?'} MB RAM",bg=BG,fg=MUTED,wraplength=max(180,sw-30)).pack(anchor="w",padx=8 if compact else 17)
+        self.lbl(w,model_advice(hw["ram_mb"]),bg=BG,fg=TEAL,wraplength=max(180,sw-30),justify="left").pack(anchor="w",padx=8 if compact else 17,pady=5)
+        self.lbl(w,"Starter model: Qwen2.5 0.5B Q2_K · about 415 MB download. Small, but may still be slow or too large for a 1 GB Pi 3.",bg=BG,fg=MUTED,wraplength=max(180,sw-30),justify="left").pack(anchor="w",padx=8 if compact else 17)
+        listing=tk.Listbox(w,bg=PANEL,fg=FG,selectbackground=PURPLE,relief="flat"); listing.pack(fill="both",expand=True,padx=8 if compact else 17,pady=7)
         def refresh():
             listing.delete(0,"end")
-            for p in self.models.list_models():listing.insert("end",f"{p.name}   ·   {p.stat().st_size/1e9:.2f} GB")
+            for p in self.models.list_models(): listing.insert("end",f"{p.name} · {p.stat().st_size/1e6:.0f} MB")
         refresh()
-        row=tk.Frame(w,bg=BG);row.pack(fill="x",padx=17,pady=(0,14))
+        row=tk.Frame(w,bg=BG);row.pack(fill="x",padx=8 if compact else 17,pady=(0,8))
+        def starter():
+            if any(p.name == "qwen2.5-0.5b-instruct-q2_k.gguf" for p in self.models.list_models()):
+                self.status.set("Starter model already downloaded"); return
+            if not messagebox.askyesno("Download starter model","Download the 0.5B starter model (about 415 MB)? It needs internet and free storage. Performance on Pi 3 may be very slow.",parent=w): return
+            self.status.set("Downloading starter model…")
+            def progress(done,total): self.events.put(("download",f"Model download: {done/1e6:.0f} MB"))
+            def worker():
+                try:
+                    path=self.models.download_starter(progress)
+                    self.events.put(("downloaded",str(path)))
+                except Exception as e:self.events.put(("error",f"Model download failed: {e}"))
+            threading.Thread(target=worker,daemon=True).start()
+        self.btn(row,"Get starter model",starter,True).pack(side="left",fill="x",expand=True)
         def import_file():
             path=filedialog.askopenfilename(parent=w,filetypes=[("GGUF models","*.gguf")])
             if path:
                 try:self.models.import_model(path);refresh();self.refresh_models()
                 except Exception as e:messagebox.showerror("Import failed",str(e),parent=w)
-        self.btn(row,"Import GGUF",import_file,True).pack(side="left")
-        def download():
-            url=simpledialog.askstring("Download model","Paste a direct HTTPS URL ending in .gguf. Only use a model source you trust.",parent=w)
-            if not url:return
-            self.status.set("Downloading model…")
-            def progress(done,total):self.events.put(("download",f"Downloaded {done/1e9:.2f} GB"+(f" / {total/1e9:.2f} GB" if total else "")))
-            def worker():
-                try:
-                    path=self.models.download(url,progress);self.events.put(("downloaded",str(path)))
-                except Exception as e:self.events.put(("error",f"Model download failed: {e}"))
-            threading.Thread(target=worker,daemon=True).start()
-        self.btn(row,"Download from URL",download).pack(side="left",padx=8)
-        self.btn(row,"Open folder",lambda:subprocess.Popen(["xdg-open",str(self.models.directory)])).pack(side="right")
+        self.btn(row,"Import",import_file).pack(side="left",padx=4)
+        self.btn(row,"Folder",lambda:subprocess.Popen(["xdg-open",str(self.models.directory)])).pack(side="right")
 
     def setup_engine(self):
         if not messagebox.askyesno("Build local AI engine","This downloads llama.cpp source and compiles llama-server on this Raspberry Pi. It can take a long time and requires internet, storage, a C++ compiler and CMake. Continue?"):return
