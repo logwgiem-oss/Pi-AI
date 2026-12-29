@@ -26,7 +26,17 @@ class PiAIWindow:
         self.root.after(100,self._poll); self.root.protocol("WM_DELETE_WINDOW",self.close)
 
     def _style(self):
-        self.root.title("PiAI — Local AI Assistant"); self.root.geometry("1120x740"); self.root.minsize(780,560); self.root.configure(bg=BG)
+        self.root.title("PiAI — Local AI Assistant")
+        sw = self.root.winfo_screenwidth()
+        sh = self.root.winfo_screenheight()
+        self.compact = sw <= 640 or sh <= 400
+        if self.compact:
+            self.root.geometry(f"{min(sw,480)}x{min(sh,320)}")
+            self.root.minsize(320,240)
+        else:
+            self.root.geometry("1120x740")
+            self.root.minsize(780,560)
+        self.root.configure(bg=BG)
         style=ttk.Style()
         try: style.theme_use("clam")
         except tk.TclError: pass
@@ -37,20 +47,19 @@ class PiAIWindow:
         return tk.Label(parent,text=text,bg=kw.pop("bg",parent.cget("bg")),fg=kw.pop("fg",FG),
                         font=kw.pop("font",("DejaVu Sans",10)),**kw)
     def btn(self,parent,text,command,primary=False):
+        compact = getattr(self,"compact",False)
         return tk.Button(parent,text=text,command=command,bg=PURPLE if primary else PANEL2,fg="white" if primary else FG,
-            activebackground="#7046D0",activeforeground="white",relief="flat",bd=0,padx=12,pady=9,
-            font=("DejaVu Sans",9,"bold" if primary else "normal"),cursor="hand2")
+            activebackground="#7046D0",activeforeground="white",relief="flat",bd=0,
+            padx=7 if compact else 12,pady=5 if compact else 9,
+            font=("DejaVu Sans",8 if compact else 9,"bold" if primary else "normal"),cursor="hand2")
 
     def _build(self):
+        if self.compact:
+            self._build_compact()
+            return
         head=tk.Frame(self.root,bg=PANEL); head.pack(fill="x")
-        # The logo is optional; the UI remains usable if an icon image is not installed.
-        try:
-            self.logo=tk.PhotoImage(file=str(Path(__file__).resolve().parent.parent/"assets/icon-64.png"))
-            self.root.iconphoto(True,self.logo); tk.Label(head,image=self.logo,bg=PANEL).pack(side="left",padx=(14,7),pady=5)
-        except Exception: pass
-        self.lbl(head,"PiAI",bg=PANEL,font=("DejaVu Sans",19,"bold")).pack(side="left",pady=10)
-        self.lbl(head,"LOCAL AI · PRIVATE BY DESIGN",bg=PANEL,fg=TEAL,font=("DejaVu Sans",8,"bold")).pack(side="left",padx=16)
-        self.lbl(head,"v0.3.0",bg=PANEL,fg=MUTED,font=("DejaVu Sans",8)).pack(side="right",padx=16)
+        self.lbl(head,"PiAI",bg=PANEL,font=("DejaVu Sans",19,"bold")).pack(side="left",pady=10,padx=12)
+        self.lbl(head,"LOCAL AI · PRIVATE BY DESIGN",bg=PANEL,fg=TEAL,font=("DejaVu Sans",8,"bold")).pack(side="left",padx=8)
         main=tk.Frame(self.root,bg=BG); main.pack(fill="both",expand=True,padx=12,pady=12)
         side=tk.Frame(main,bg=PANEL,width=215); side.pack(side="left",fill="y",padx=(0,10)); side.pack_propagate(False)
         self.lbl(side,"WORKSPACE",bg=PANEL,fg=MUTED,font=("DejaVu Sans",8,"bold")).pack(anchor="w",padx=14,pady=(15,8))
@@ -61,23 +70,54 @@ class PiAIWindow:
         self.chatlist.pack(fill="both",expand=True,padx=9,pady=5); self.chatlist.bind("<<ListboxSelect>>",self.open_conversation)
         tk.Label(side,textvariable=self.status,bg=PANEL,fg=TEAL,wraplength=185,justify="left").pack(anchor="w",padx=13,pady=12)
         center=tk.Frame(main,bg=BG); center.pack(side="left",fill="both",expand=True)
-        bar=tk.Frame(center,bg=BG); bar.pack(fill="x",pady=(0,8))
-        self.lbl(bar,"Mode",bg=BG,fg=MUTED).pack(side="left")
-        modebox=ttk.Combobox(bar,textvariable=self.mode,values=["Chat","Coding assistant"],state="readonly",width=18)
-        modebox.pack(side="left",padx=7); modebox.bind("<<ComboboxSelected>>",lambda e:self.new_chat())
-        self.modelbox=ttk.Combobox(bar,textvariable=self.selected_model,state="readonly",width=29); self.modelbox.pack(side="left",padx=(12,6))
-        self.btn(bar,"Load model",self.load_model,True).pack(side="left")
-        self.transcript=tk.Text(center,bg=PANEL,fg=FG,insertbackground=FG,relief="flat",wrap="word",padx=18,pady=15,
-                                font=("DejaVu Sans",10),state="disabled")
-        self.transcript.pack(fill="both",expand=True)
-        self.transcript.tag_configure("user",foreground="#BFC9FF",font=("DejaVu Sans",10,"bold"),spacing1=8)
-        self.transcript.tag_configure("assistant",foreground=TEAL,font=("DejaVu Sans",10,"bold"),spacing1=8)
-        self.transcript.tag_configure("body",foreground=FG,spacing3=9)
-        compose=tk.Frame(center,bg=PANEL,padx=10,pady=10); compose.pack(fill="x",pady=(9,0))
-        self.input=tk.Text(compose,height=3,bg=PANEL2,fg=FG,insertbackground=FG,relief="flat",wrap="word",padx=10,pady=8)
+        self._build_chat(center,compact=False)
+
+    def _build_compact(self):
+        head=tk.Frame(self.root,bg=PANEL); head.pack(fill="x")
+        self.lbl(head,"PiAI",bg=PANEL,font=("DejaVu Sans",13,"bold")).pack(side="left",padx=7,pady=4)
+        menu=tk.Menubutton(head,text="Menu ▾",bg=PANEL2,fg=FG,relief="flat",padx=8,pady=5)
+        menu.pack(side="right",padx=5,pady=3)
+        options=tk.Menu(menu,tearoff=0)
+        for label,fn in [("New chat",self.new_chat),("Coding assistant",self.toggle_code),("Model manager",self.model_manager),("Settings",self.settings_dialog),("Set up AI engine",self.setup_engine),("About",self.about)]:
+            options.add_command(label=label,command=fn)
+        menu.configure(menu=options)
+        center=tk.Frame(self.root,bg=BG); center.pack(fill="both",expand=True,padx=4,pady=4)
+        self._build_chat(center,compact=True)
+
+    def _build_chat(self,center,compact=False):
+        bar=tk.Frame(center,bg=BG); bar.pack(fill="x",pady=(0,4))
+        if compact:
+            self.lbl(bar,"Mode",bg=BG,fg=MUTED,font=("DejaVu Sans",8)).pack(side="left")
+            modebox=ttk.Combobox(bar,textvariable=self.mode,values=["Chat","Coding assistant"],state="readonly",width=11)
+            modebox.pack(side="left",padx=3); modebox.bind("<<ComboboxSelected>>",lambda e:self.new_chat())
+            self.modelbox=ttk.Combobox(bar,textvariable=self.selected_model,state="readonly",width=12)
+            self.modelbox.pack(side="left",padx=3,fill="x",expand=True)
+            self.btn(bar,"Load",self.load_model,True).pack(side="right")
+        else:
+            self.lbl(bar,"Mode",bg=BG,fg=MUTED).pack(side="left")
+            modebox=ttk.Combobox(bar,textvariable=self.mode,values=["Chat","Coding assistant"],state="readonly",width=18)
+            modebox.pack(side="left",padx=7); modebox.bind("<<ComboboxSelected>>",lambda e:self.new_chat())
+            self.modelbox=ttk.Combobox(bar,textvariable=self.selected_model,state="readonly",width=29)
+            self.modelbox.pack(side="left",padx=(12,6))
+            self.btn(bar,"Load model",self.load_model,True).pack(side="left")
+        transcript_frame=tk.Frame(center,bg=BG); transcript_frame.pack(fill="both",expand=True)
+        self.transcript=tk.Text(transcript_frame,bg=PANEL,fg=FG,insertbackground=FG,relief="flat",wrap="word",
+            padx=7 if compact else 18,pady=7 if compact else 15,
+            font=("DejaVu Sans",8 if compact else 10),state="disabled")
+        scroll=tk.Scrollbar(transcript_frame,command=self.transcript.yview)
+        self.transcript.configure(yscrollcommand=scroll.set)
+        self.transcript.pack(side="left",fill="both",expand=True)
+        scroll.pack(side="right",fill="y")
+        self.transcript.tag_configure("user",foreground="#BFC9FF",font=("DejaVu Sans",8 if compact else 10,"bold"),spacing1=4)
+        self.transcript.tag_configure("assistant",foreground=TEAL,font=("DejaVu Sans",8 if compact else 10,"bold"),spacing1=4)
+        self.transcript.tag_configure("body",foreground=FG,spacing3=4)
+        compose=tk.Frame(center,bg=PANEL,padx=4 if compact else 10,pady=4 if compact else 10); compose.pack(fill="x",pady=(4,0))
+        self.input=tk.Text(compose,height=2 if compact else 3,bg=PANEL2,fg=FG,insertbackground=FG,relief="flat",
+            wrap="word",padx=5,pady=4,font=("DejaVu Sans",9 if compact else 10))
         self.input.pack(side="left",fill="x",expand=True); self.input.bind("<Control-Return>",self.send_key)
-        self.send_button=self.btn(compose,"Send ↗",self.send,True); self.send_button.pack(side="right",padx=(8,0),fill="y")
-        self.lbl(center,"Ctrl + Enter to send · Your chat history is stored on this device",bg=BG,fg=MUTED,font=("DejaVu Sans",8)).pack(anchor="w",pady=(7,0))
+        self.send_button=self.btn(compose,"Send",self.send,True); self.send_button.pack(side="right",padx=(4,0),fill="y")
+        if not compact:
+            self.lbl(center,"Ctrl + Enter to send · Your chat history is stored on this device",bg=BG,fg=MUTED,font=("DejaVu Sans",8)).pack(anchor="w",pady=(7,0))
 
     def append(self,role,text):
         self.transcript.configure(state="normal")
