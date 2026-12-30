@@ -39,11 +39,17 @@ def runtime_plan(ram_mb, available_mb, model_size_mb, cpu_count=1):
         available_mb = ram_mb
     if available_mb <= 0:
         return {"can_load": False, "reason": "Available memory could not be detected. Use online AI or check system memory."}
-    # Reserve memory for the OS, desktop, Python, and native runtime overhead.
-    required_mb = max(700, int(model_size_mb * 1.6) + 350)
+    # Small 100-150 MB models can run with a smaller context on a 1 GB Pi.
+    # Keep a minimum reserve, but do not impose the old 700 MB floor on them.
+    if model_size_mb <= 150:
+        required_mb = max(420, int(model_size_mb * 1.6) + 180)
+    else:
+        required_mb = max(700, int(model_size_mb * 1.6) + 350)
     if available_mb < required_mb:
         return {"can_load": False, "reason": f"Not enough currently available memory for a cautious load (about {required_mb} MB suggested; {available_mb} MB available). Close other applications or use online AI/a smaller model."}
-    if available_mb < 1400:
+    if available_mb < 900:
+        n_ctx = 128
+    elif available_mb < 1400:
         n_ctx = 256
     elif available_mb < 2400:
         n_ctx = 512
@@ -53,7 +59,7 @@ def runtime_plan(ram_mb, available_mb, model_size_mb, cpu_count=1):
         "can_load": True,
         "n_ctx": n_ctx,
         "n_threads": max(1, min(4, int(cpu_count or 1))),
-        "n_batch": 16 if available_mb < 1800 else 32,
+        "n_batch": 8 if available_mb < 900 else (16 if available_mb < 1800 else 32),
         "reason": f"Conservative local settings selected using {available_mb} MB currently available RAM.",
     }
 
@@ -64,7 +70,7 @@ def model_advice(ram_mb):
     if ram_mb < 900:
         return "This device has very limited RAM for local inference. Use online AI or a more capable Raspberry Pi."
     if ram_mb < 1800:
-        return "Recommended: Qwen2.5 0.5B Instruct Q2_K_L. 1 GB boards may still run out of memory or be very slow."
+        return "Recommended: SmolLM2 135M Instruct Q4_K_M (about 105 MB). Designed as the low-memory option for 1 GB boards; responses will be limited and slow."
     if ram_mb < 3500:
         return "Recommended: Qwen2.5 0.5B Instruct Q2_K_L as a low-memory starting point. Larger models may be slow."
     if ram_mb < 7000:
