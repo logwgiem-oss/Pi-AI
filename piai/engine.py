@@ -23,7 +23,7 @@ class LocalEngine:
         value = self.settings.server_path
         found = shutil.which(value) if "/" not in value else (value if Path(value).is_file() else None)
         if not found:
-            raise RuntimeError("PiAI could not prepare its local runtime. Check internet access, free storage and power, then try loading the model again.")
+            raise RuntimeError("No local inference runner is bundled or configured. PiAI will not download or build llama.cpp. A compatible prebuilt llama-server must be supplied by the PiAI package before local GGUF chat can run.")
         return found
 
     def is_running(self):
