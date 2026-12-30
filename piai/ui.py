@@ -133,7 +133,7 @@ class PiAIWindow:
         history=self.store.history(self.current_id,1000)
         if not history:
             self.transcript.insert("end","Welcome to PiAI\n","assistant")
-            self.transcript.insert("end","Online chat is available now. GGUF download/import works; built-in offline generation is still being developed.\n","body")
+            self.transcript.insert("end","Online chat is available now. Load a downloaded GGUF model to chat locally, including offline.\n","body")
         for m in history:
             self.transcript.insert("end",("YOU\n" if m["role"]=="user" else "PIAI\n"),m["role"])
             self.transcript.insert("end",m["content"]+"\n\n","body")
@@ -170,7 +170,7 @@ class PiAIWindow:
             threading.Thread(target=check_online,daemon=True).start()
             return
         name=self.selected_model.get()
-        if not name: messagebox.showinfo("PiAI","Switch to local AI in Settings to inspect a GGUF model. Local replies are not implemented yet."); return
+        if not name: messagebox.showinfo("PiAI","Switch to local AI in Settings to load a GGUF model."); return
         path=self.models.directory/name
         self.status.set("Loading model…")
         def worker():
@@ -188,7 +188,7 @@ class PiAIWindow:
         if not text:return
         name=self.selected_model.get()
         if not self.settings.online_mode and not name:
-            messagebox.showinfo("No model","Choose online AI in Settings. Built-in offline GGUF replies are not available yet.");return
+            messagebox.showinfo("No model","Choose a GGUF model in Model Manager, or switch to online AI in Settings.");return
         self.input.delete("1.0","end"); cid=self.current_id
         self.append("user",text); self.store.add_message(cid,"user",text); self.store.set_title_if_new(cid,text); self.refresh_conversations()
         system=CODE_PROMPT if self.mode.get()=="Coding assistant" else CHAT_PROMPT
@@ -232,7 +232,7 @@ class PiAIWindow:
         hw=detect_hardware()
         self.lbl(w,f"{hw['model']} · {hw['ram_mb'] or '?'} MB RAM",bg=BG,fg=MUTED,wraplength=max(180,sw-30)).pack(anchor="w",padx=8 if compact else 17)
         self.lbl(w,model_advice(hw["ram_mb"]),bg=BG,fg=TEAL,wraplength=max(180,sw-30),justify="left").pack(anchor="w",padx=8 if compact else 17,pady=5)
-        self.lbl(w,"Recommended starter for low-memory Raspberry Pi boards: Qwen2.5 0.5B Q2_K_L · about 339 MB. Download once over Wi-Fi; PiAI keeps it in its model folder. Offline text generation is not implemented yet. Pi 3 performance will depend on the eventual built-in engine.",bg=BG,fg=MUTED,wraplength=max(180,sw-30),justify="left").pack(anchor="w",padx=8 if compact else 17)
+        self.lbl(w,"Recommended starter for low-memory Raspberry Pi boards: Qwen2.5 0.5B Q2_K_L · about 339 MB. Download once over Wi-Fi; local chat then works offline. Pi 3 may be slow and 1 GB boards may run out of memory.",bg=BG,fg=MUTED,wraplength=max(180,sw-30),justify="left").pack(anchor="w",padx=8 if compact else 17)
         listing=tk.Listbox(w,bg=PANEL,fg=FG,selectbackground=PURPLE,relief="flat"); listing.pack(fill="both",expand=True,padx=8 if compact else 17,pady=7)
         def refresh():
             listing.delete(0,"end")
@@ -270,7 +270,7 @@ class PiAIWindow:
         online=tk.BooleanVar(value=self.settings.online_mode)
         tk.Checkbutton(w,text="Use free online AI (no token needed)",variable=online,bg=BG,fg=FG,selectcolor=PANEL2,activebackground=BG,activeforeground=FG).pack(anchor="w",padx=12,pady=6)
         self.lbl(w,"PiAI uses Kilo's anonymous free-model route. Internet required. Free access is rate-limited (currently up to 200 requests/hour per IP) and can be busy. Do not send private information.",bg=BG,fg=MUTED,wraplength=max(190,sw-30),justify="left").pack(anchor="w",padx=12,pady=8)
-        self.lbl(w,"Offline GGUF inference will run inside PiAI when its built-in engine is complete. This version can download and inspect models, but cannot generate local replies yet.",bg=BG,fg=MUTED,wraplength=max(190,sw-30),justify="left").pack(anchor="w",padx=12,pady=8)
+        self.lbl(w,"Local GGUF inference runs inside the PiAI process using its installed inference library; no inference server is launched. Download a model first. Raspberry Pi 3 performance may be slow.",bg=BG,fg=MUTED,wraplength=max(190,sw-30),justify="left").pack(anchor="w",padx=12,pady=8)
         def save():
             self.settings.online_mode=online.get()
             self.settings.online_model="kilo-auto/free"
@@ -281,7 +281,7 @@ class PiAIWindow:
 
     def about(self):
         hw=detect_hardware()
-        messagebox.showinfo("About PiAI",f"PiAI 0.3.0\nLocal-first AI desktop assistant\n\n{hw['model']}\n{hw['ram_mb']} MB RAM · {hw['architecture']}\n\nThe built-in GGUF inference engine is under development. This version supports model download/import and GGUF inspection, but not local text generation yet.")
+        messagebox.showinfo("About PiAI",f"PiAI 0.3.0\nLocal-first AI desktop assistant\n\n{hw['model']}\n{hw['ram_mb']} MB RAM · {hw['architecture']}\n\nLocal GGUF inference is provided in-process by llama-cpp-python. No separate inference server is launched.")
 
     def close(self):
         self.engine.stop();self.store.close();self.root.destroy()
