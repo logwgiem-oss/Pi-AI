@@ -7,7 +7,7 @@ from .config import Settings
 from .database import ConversationStore
 from .engine import LocalEngine, OnlineEngine
 from .hardware import detect_hardware, model_advice
-from .models import ModelManager
+from .models import ModelManager, recommended_model
 
 BG="#10121A"; PANEL="#191D2A"; PANEL2="#252B3B"; FG="#F4F5FA"; MUTED="#A8AEC1"; PURPLE="#8B5CF6"; TEAL="#42DCC5"
 CHAT_PROMPT="You are PiAI, a helpful assistant running locally on this device. Be accurate, clear and honest."
@@ -254,7 +254,8 @@ class PiAIWindow:
 
     def download_recommended_model(self):
         """Download the recommended starter GGUF directly onto this Raspberry Pi."""
-        name="Qwen2.5-0.5B-Instruct-Q2_K_L.gguf"
+        choice = recommended_model(detect_hardware()["ram_mb"])
+        name = choice["name"]
         existing=next((p for p in self.models.list_models() if p.name==name),None)
         if existing:
             self.selected_model.set(existing.name)
@@ -265,8 +266,8 @@ class PiAIWindow:
             self.download_window.lift()
             return
         if not messagebox.askyesno("Download recommended model",
-            "Download Qwen2.5 0.5B Instruct (about 339 MB) onto this Raspberry Pi? "
-            "An internet connection and enough free storage are required.", parent=self.root):
+            f"Download {choice['label']} (about {choice['size_mb']} MB) for this Raspberry Pi? "
+            f"{choice['reason']} Internet and free storage are required.", parent=self.root):
             return
         win=tk.Toplevel(self.root)
         self.download_window=win
@@ -284,7 +285,7 @@ class PiAIWindow:
             self.events.put(("download",(done,total)))
         def worker():
             try:
-                path=self.models.download_starter(progress)
+                path=self.models.download(choice["url"], progress=progress)
                 self.events.put(("downloaded",str(path)))
             except Exception as exc:
                 self.events.put(("error",f"Model download failed: {exc}"))
@@ -300,7 +301,8 @@ class PiAIWindow:
         hw=detect_hardware()
         self.lbl(w,f"{hw['model']} · {hw['ram_mb'] or '?'} MB RAM",bg=BG,fg=MUTED,wraplength=max(180,sw-30)).pack(anchor="w",padx=8 if compact else 17)
         self.lbl(w,model_advice(hw["ram_mb"]),bg=BG,fg=TEAL,wraplength=max(180,sw-30),justify="left").pack(anchor="w",padx=8 if compact else 17,pady=5)
-        self.lbl(w,"Recommended starter for low-memory Raspberry Pi boards: Qwen2.5 0.5B Q2_K_L · about 339 MB. Download once over Wi-Fi; local chat then works offline. Pi 3 may be slow and 1 GB boards may run out of memory.",bg=BG,fg=MUTED,wraplength=max(180,sw-30),justify="left").pack(anchor="w",padx=8 if compact else 17)
+        choice = recommended_model(hw["ram_mb"])
+        self.lbl(w,f"Recommended for this device: {choice['label']} · about {choice['size_mb']} MB. {choice['reason']} Download once; local chat can then work offline.",bg=BG,fg=MUTED,wraplength=max(180,sw-30),justify="left").pack(anchor="w",padx=8 if compact else 17)
         listing=tk.Listbox(w,bg=PANEL,fg=FG,selectbackground=PURPLE,relief="flat"); listing.pack(fill="both",expand=True,padx=8 if compact else 17,pady=7)
         def refresh():
             listing.delete(0,"end")
@@ -308,17 +310,8 @@ class PiAIWindow:
         refresh()
         row=tk.Frame(w,bg=BG);row.pack(fill="x",padx=8 if compact else 17,pady=(0,8))
         def starter():
-            if any(p.name == "Qwen2.5-0.5B-Instruct-Q2_K_L.gguf" for p in self.models.list_models()):
-                self.status.set("Starter model already downloaded"); return
-            if not messagebox.askyesno("Download starter model","Download the 0.5B starter model (about 339 MB)? It needs internet and free storage. Performance on Pi 3 may be very slow.",parent=w): return
-            self.status.set("Downloading starter model…")
-            def progress(done,total): self.events.put(("download",f"Model download: {done/1e6:.0f} MB"))
-            def worker():
-                try:
-                    path=self.models.download_starter(progress)
-                    self.events.put(("downloaded",str(path)))
-                except Exception as e:self.events.put(("error",f"Model download failed: {e}"))
-            threading.Thread(target=worker,daemon=True).start()
+            self.download_recommended_model()
+            w.after(300, refresh)
         self.btn(row,"Download recommended model",starter,True).pack(side="left",fill="x",expand=True)
         def import_file():
             path=filedialog.askopenfilename(parent=w,filetypes=[("GGUF models","*.gguf")])
