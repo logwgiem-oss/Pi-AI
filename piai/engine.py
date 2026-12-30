@@ -99,14 +99,3 @@ class LocalEngine:
         lines.append("Assistant:")
         return self.generate("\n".join(lines), max_new_tokens=96)
 
-
-class OnlineEngine:
-    """Removed: PiAI is offline-only and does not send prompts to cloud services."""
-    def __init__(self, settings=None):
-        self.settings = settings
-
-    def check_connection(self):
-        raise RuntimeError("PiAI no longer provides cloud chat. Use local GGUF inference.")
-
-    def chat(self, messages):
-        raise RuntimeError("PiAI no longer provides cloud chat. Use local GGUF inference.")
