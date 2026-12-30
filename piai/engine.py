@@ -1,128 +1,69 @@
-"""PiAI inference adapters.
-
-Local inference is provided by PiAI's architecture-specific llama.cpp server
-binary. The binary is built in CI, never compiled on the Raspberry Pi.
-"""
+"""PiAI inference adapters. Local inference runs in-process through llama-cpp-python."""
 from pathlib import Path
 import json
-import os
-import socket
-import subprocess
-import time
 import urllib.error
 import urllib.request
-
 from .gguf import validate_gguf
 from .hardware import detect_hardware, runtime_plan
 
 
 class LocalEngine:
-    """Manage a local llama-server process and its OpenAI-compatible API."""
+    """Own one loaded GGUF model and release it explicitly when finished."""
     def __init__(self, settings):
         self.settings = settings
-        self.process = None
+        self.model = None
         self.model_path = None
-        self.port = None
 
     def is_running(self):
-        return self.process is not None and self.process.poll() is None
-
-    def _binary(self):
-        root = Path(__file__).resolve().parent.parent
-        candidates = [
-            root / "bin" / "llama-server",
-            Path.home() / ".local/opt/piai/bin/llama-server",
-            Path("/usr/local/bin/llama-server"),
-            Path("/usr/bin/llama-server"),
-        ]
-        for candidate in candidates:
-            if candidate.is_file() and os.access(candidate, os.X_OK):
-                return candidate
-        raise RuntimeError(
-            "PiAI's local engine is not installed for this CPU architecture yet. "
-            "Re-run the latest PiAI installer when the ARM engine build is available, "
-            "or select Online AI in Settings."
-        )
+        return self.model is not None
 
     def stop(self):
-        process, self.process = self.process, None
+        model, self.model = self.model, None
         self.model_path = None
-        self.port = None
-        if process is not None and process.poll() is None:
-            process.terminate()
-            try:
-                process.wait(timeout=8)
-            except subprocess.TimeoutExpired:
-                process.kill()
-                process.wait(timeout=3)
+        if model is not None:
+            close = getattr(model, "close", None)
+            if callable(close):
+                close()
 
     def start(self, model_path):
-        """Validate model and memory budget, then launch the prebuilt native engine."""
+        """Validate, memory-check, then load a model with adaptive settings."""
         model_path = Path(model_path).expanduser().resolve()
         if not model_path.is_file() or model_path.suffix.lower() != ".gguf":
             raise ValueError("Select a valid GGUF model.")
         validate_gguf(model_path)
-        if self.is_running() and self.model_path == model_path:
+        if self.model is not None and self.model_path == model_path:
             return
         hardware = detect_hardware()
         model_size_mb = max(1, (model_path.stat().st_size + 999_999) // 1_000_000)
         plan = runtime_plan(hardware["ram_mb"], hardware["available_ram_mb"], model_size_mb, hardware["cpu_count"])
         if not plan["can_load"]:
             raise RuntimeError(plan["reason"])
-        binary = self._binary()
         self.stop()
-        with socket.socket() as sock:
-            sock.bind(("127.0.0.1", 0))
-            port = sock.getsockname()[1]
-        env = os.environ.copy()
-        lib_dir = binary.parent.parent / "lib"
-        if lib_dir.is_dir():
-            env["LD_LIBRARY_PATH"] = str(lib_dir) + os.pathsep + env.get("LD_LIBRARY_PATH", "")
-        command = [
-            str(binary), "-m", str(model_path), "-c", str(plan["n_ctx"]),
-            "-t", str(plan["n_threads"]), "-b", str(plan["n_batch"]),
-            "--host", "127.0.0.1", "--port", str(port), "--no-webui",
-        ]
         try:
-            self.process = subprocess.Popen(
-                command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL, env=env,
+            from llama_cpp import Llama
+        except ImportError as exc:
+            raise RuntimeError("Local GGUF inference is not installed on this Raspberry Pi. PiAI's installer no longer compiles it because that can freeze a Pi 3. Switch to Online AI in Settings, or install a compatible ARM runtime separately.") from exc
+        try:
+            model = Llama(
+                model_path=str(model_path), n_ctx=plan["n_ctx"],
+                n_threads=plan["n_threads"], n_batch=plan["n_batch"],
+                use_mmap=True, use_mlock=False, verbose=False,
             )
-            self.port = port
-            self.model_path = model_path
-            health = f"http://127.0.0.1:{port}/health"
-            deadline = time.monotonic() + 180
-            while time.monotonic() < deadline:
-                if self.process.poll() is not None:
-                    raise RuntimeError("The local engine stopped while loading the model. Check model size and available memory.")
-                try:
-                    with urllib.request.urlopen(health, timeout=2):
-                        return
-                except (urllib.error.URLError, TimeoutError):
-                    time.sleep(0.5)
-            raise RuntimeError("The local engine did not finish loading within 3 minutes.")
-        except Exception:
-            self.stop()
-            raise
+        except Exception as exc:
+            raise RuntimeError(f"Could not load GGUF model: {exc}") from exc
+        self.model, self.model_path = model, model_path
 
     def chat(self, messages):
-        if not self.is_running() or self.port is None:
+        if self.model is None:
             raise RuntimeError("Load a GGUF model before starting a local chat.")
-        body = json.dumps({
-            "model": "local-model", "messages": messages,
-            "temperature": max(0.0, float(self.settings.temperature)),
-            "max_tokens": max(1, int(self.settings.max_tokens)),
-            "stream": False,
-        }).encode("utf-8")
-        req = urllib.request.Request(
-            f"http://127.0.0.1:{self.port}/v1/chat/completions",
-            data=body, headers={"Content-Type": "application/json"},
-        )
         try:
-            with urllib.request.urlopen(req, timeout=300) as response:
-                data = json.loads(response.read().decode("utf-8"))
-            return data["choices"][0]["message"]["content"].strip()
-        except (urllib.error.URLError, urllib.error.HTTPError, KeyError, IndexError, ValueError) as exc:
+            result = self.model.create_chat_completion(
+                messages=messages,
+                temperature=max(0.0, float(self.settings.temperature)),
+                max_tokens=max(1, int(self.settings.max_tokens)),
+            )
+            return result["choices"][0]["message"]["content"].strip()
+        except Exception as exc:
             raise RuntimeError(f"Local generation failed: {exc}") from exc
 
 
@@ -165,4 +106,3 @@ class OnlineEngine:
             raise RuntimeError(f"Online AI service returned HTTP {exc.code}: {detail}") from exc
         except (urllib.error.URLError, KeyError, IndexError, ValueError) as exc:
             raise RuntimeError(f"Online AI request failed: {exc}") from exc
-}
