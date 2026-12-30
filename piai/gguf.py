@@ -160,7 +160,7 @@ def read_tensor_directory(path):
     previous_end = data_start
     layouts = {0: (1, 4), 1: (1, 2), 2: (32, 18), 3: (32, 20),
                6: (32, 22), 7: (32, 24), 8: (32, 34),
-               10: (256, 84), 12: (256, 144)}
+               10: (256, 84), 12: (256, 144), 30: (1, 2)}
     file_size = path.stat().st_size
     for tensor in sorted(tensors, key=lambda item: item["offset"]):
         if tensor["offset"] % alignment:
