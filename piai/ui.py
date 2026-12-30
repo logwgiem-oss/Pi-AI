@@ -28,8 +28,10 @@ class PiAIWindow:
         self.current_id=self.store.create("Chat"); self.logo=None
         self._style(); self._build(); self.refresh_models(); self.refresh_conversations(); self.show_history()
         self.root.after(100,self._poll); self.root.protocol("WM_DELETE_WINDOW",self.close)
-        if not self.settings.online_mode and not self.models.list_models():
-            self.root.after(700,self.model_manager)
+        # Do not force the model manager or trigger a download on startup.
+        # Users can open Model Manager and download a model only when they choose.
+        if not self.models.list_models():
+            self.status.set("No local model installed · choose Online AI or open Model Manager")
 
     def _style(self):
         self.root.title("PiAI — Local AI Assistant")
