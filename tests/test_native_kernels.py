@@ -2,7 +2,7 @@
 import struct
 import unittest
 
-from piai.native.kernels import KernelError, decode_q4_0, decode_q4_1, decode_q5_0, decode_q5_1, decode_q8_0, decode_q4_k, matvec
+from piai.native.kernels import KernelError, decode_q4_0, decode_q4_1, decode_q5_0, decode_q5_1, decode_q8_0, decode_q4_k, decode_q2_k, matvec
 
 
 class KernelTests(unittest.TestCase):
@@ -33,6 +33,13 @@ class KernelTests(unittest.TestCase):
         values = decode_q4_k(block, 256)
         self.assertEqual(values[:32], [1.0] * 32)
         self.assertEqual(values[32:], [0.0] * 224)
+
+    def test_q2_k(self):
+        # One unit scale, zero minimum, and all quantized values equal one.
+        block = bytes([1] + [0] * 15) + bytes([0x55] * 64) + struct.pack('<ee', 1.0, 0.0)
+        values = decode_q2_k(block, 256)
+        self.assertEqual(len(values), 256)
+        self.assertTrue(all(value == 1.0 for value in values))
 
     def test_q8_0(self):
         block = struct.pack("<e", 0.5) + struct.pack("<32b", *([2] * 32))
