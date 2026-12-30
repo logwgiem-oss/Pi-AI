@@ -6,7 +6,7 @@ PiAI is a Python desktop application for Raspberry Pi OS. It provides a graphica
 
 - Raspberry Pi OS with a graphical desktop session and Python 3/Tkinter
 - Internet access for hosted AI and optional GGUF model downloads
-- A GGUF model and a compatible prebuilt `llama-server` runtime for local inference
+- A GGUF model for local inference
 
 The interface is designed for Raspberry Pi desktop systems. Local model performance and supported model size depend on CPU, RAM and the runtime build. Raspberry Pi Pico is not supported.
 
@@ -27,7 +27,7 @@ The installer creates an Applications-menu entry and a `PiAI.desktop` shortcut w
 
 Model Manager can download the recommended Qwen2.5 0.5B Instruct Q2_K_L GGUF model from Hugging Face, or import a GGUF file. The model is saved locally for reuse and offline access.
 
-**PiAI does not download, clone or compile llama.cpp.** Local GGUF inference requires a compatible prebuilt `llama-server` executable to be supplied by the PiAI package and configured as the server path. Until that runtime is bundled, local inference is unavailable; downloading a GGUF model alone is not sufficient. PiAI's online mode remains available with internet access.
+PiAI is being developed to run GGUF models inside the application without llama.cpp or an external inference server. The pure-Python GGUF reader now reads model metadata, embedded tokenizer metadata and tensor descriptors without loading tensor payloads into memory. This is the file-format foundation, not yet a complete neural-network inference engine: local text generation is not ready in this version. PiAI's online mode remains available with internet access.
 
 ## Run from source
 
