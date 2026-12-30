@@ -94,11 +94,12 @@ class LocalEngine:
         deadline = time.monotonic() + 120
         while time.monotonic() < deadline:
             if self.process.poll() is not None:
-                details = ""
-                if self.process.stderr:
-                    details = self.process.stderr.read(2000).strip()
+                exit_code = self.process.returncode
                 self.stop()
-                raise RuntimeError("llama.cpp exited while loading the model. " + details)
+                raise RuntimeError(
+                    f"llama.cpp exited while loading the model (exit code {exit_code}). "
+                    "Check that the GGUF model is compatible and that enough memory is available."
+                )
             try:
                 req = urllib.request.Request(self.base_url + "/health")
                 with urllib.request.urlopen(req, timeout=2) as response:
