@@ -199,8 +199,8 @@ class Decoder:
         width, vocab = emb["shape"]
         if token_id >= vocab:
             raise TransformerError("Token ID exceeds embedding vocabulary.")
-        flat = self.store.values("token_embd.weight")
-        x = flat[token_id * width:(token_id + 1) * width]
+        # Each token embedding is one contiguous ne[0]-wide row.
+        x = self.store.slice_values("token_embd.weight", token_id * width, width)
         if len(x) != cfg.embedding_length:
             raise TransformerError("Token embedding lookup returned an invalid vector.")
 
