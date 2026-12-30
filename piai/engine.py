@@ -26,6 +26,7 @@ class LocalEngine:
     def _server_binary(self):
         candidates = [
             os.environ.get("PIAI_LLAMA_SERVER", ""),
+            str(Path.home() / ".local/opt/piai/runtime/llama-server"),
             str(Path.home() / ".local/opt/piai/llama.cpp/build/bin/llama-server"),
             str(Path.home() / ".local/bin/llama-server"),
             "/usr/local/bin/llama-server",
