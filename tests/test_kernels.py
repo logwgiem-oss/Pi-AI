@@ -46,6 +46,23 @@ class QuantizedKernelTests(unittest.TestCase):
         self.assertEqual(values[64:96], [1.0] * 32)
         self.assertEqual(values[96:128], [2.0] * 32)
 
+    def test_q2_k_maps_packed_planes_to_logical_positions(self):
+        block = bytearray(84)
+        block[0:16] = bytes([1] * 16)  # scale = 1, minimum = 0
+        block[16:80] = bytes([0b11100100] * 64)
+        block[80:82] = b"\\x00\\x3c"  # d = 1
+        values = decode_q2_k(bytes(block), 256)
+        # For each half, a byte's four 2-bit fields map to four
+        # separate 32-value planes at the same lane position.
+        self.assertEqual(values[0], 0.0)
+        self.assertEqual(values[32], 1.0)
+        self.assertEqual(values[64], 2.0)
+        self.assertEqual(values[96], 3.0)
+        self.assertEqual(values[128], 0.0)
+        self.assertEqual(values[160], 1.0)
+        self.assertEqual(values[192], 2.0)
+        self.assertEqual(values[224], 3.0)
+
     def test_dense_matvec(self):
         self.assertEqual(matvec([1, 2, 3, 4, 5, 6], [2, 1, -1], 2, 3),
                          [1.0, 7.0])
