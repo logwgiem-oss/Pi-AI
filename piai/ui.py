@@ -331,7 +331,7 @@ class PiAIWindow:
         online=tk.BooleanVar(value=self.settings.online_mode)
         tk.Checkbutton(w,text="Use free online AI (no token needed)",variable=online,bg=BG,fg=FG,selectcolor=PANEL2,activebackground=BG,activeforeground=FG).pack(anchor="w",padx=12,pady=6)
         self.lbl(w,"PiAI uses Kilo's anonymous free-model route. Internet required. Free access is rate-limited (currently up to 200 requests/hour per IP) and can be busy. Do not send private information.",bg=BG,fg=MUTED,wraplength=max(190,sw-30),justify="left").pack(anchor="w",padx=12,pady=8)
-        self.lbl(w,"Local GGUF inference runs inside the PiAI process using its installed inference library; no inference server is launched. Download a model first. Raspberry Pi 3 performance may be slow.",bg=BG,fg=MUTED,wraplength=max(190,sw-30),justify="left").pack(anchor="w",padx=12,pady=8)
+        self.lbl(w,"Local GGUF inference needs a compatible optional ARM runtime. The installer skips compiling it because compilation can freeze a Pi 3. Online AI works without that runtime.",bg=BG,fg=MUTED,wraplength=max(190,sw-30),justify="left").pack(anchor="w",padx=12,pady=8)
         def save():
             self.settings.online_mode=online.get()
             self.settings.online_model="kilo-auto/free"
