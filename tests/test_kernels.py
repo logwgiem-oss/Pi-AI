@@ -35,6 +35,17 @@ class QuantizedKernelTests(unittest.TestCase):
                 self.assertEqual(len(values), count)
                 self.assertTrue(all(value == 0.0 for value in values))
 
+    def test_q5_k_preserves_64_value_group_order(self):
+        block = bytearray(176)
+        block[0:2] = b"\\x00\\x3c"  # d = 1
+        block[4:16] = bytes([1] * 12)
+        block[48:176] = bytes([0x21] * 128)
+        values = decode_q5_k(bytes(block), 256)
+        self.assertEqual(values[:32], [1.0] * 32)
+        self.assertEqual(values[32:64], [2.0] * 32)
+        self.assertEqual(values[64:96], [1.0] * 32)
+        self.assertEqual(values[96:128], [2.0] * 32)
+
     def test_dense_matvec(self):
         self.assertEqual(matvec([1, 2, 3, 4, 5, 6], [2, 1, -1], 2, 3),
                          [1.0, 7.0])
