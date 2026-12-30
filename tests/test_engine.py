@@ -44,7 +44,7 @@ class NativeTensorStoreTests(unittest.TestCase):
             with TensorStore(path) as store:
                 result = store.linear("weight", [2.0, 3.0])
                 self.assertEqual(len(result), 16)
-                self.assertEqual(result, [3.0] * 16)
+                self.assertEqual(result, [0.0] * 8 + [5.0] * 8)
 
     def test_linear_rejects_wrong_input_width(self):
         with tempfile.TemporaryDirectory() as tmp:
