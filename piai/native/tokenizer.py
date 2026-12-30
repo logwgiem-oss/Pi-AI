@@ -118,29 +118,79 @@ class GGUFTokenizer:
             result.append(token_id)
         return result
 
+    def _unigram(self, text: str) -> list[int]:
+        """Viterbi segmentation for SentencePiece unigram vocabularies."""
+        normalized = "▁" + text.replace(" ", "▁")
+        n = len(normalized)
+        best = [float("-inf")] * (n + 1)
+        back = [None] * (n + 1)
+        best[0] = 0.0
+        # Exclude control/unknown pieces from ordinary text segmentation.
+        usable = [(piece, i, self.scores[i]) for i, piece in enumerate(self.tokens)
+                  if piece and not (piece.startswith("<") and piece.endswith(">"))]
+        for pos in range(n):
+            if best[pos] == float("-inf"):
+                continue
+            for piece, token_id, score in usable:
+                if normalized.startswith(piece, pos):
+                    end = pos + len(piece)
+                    candidate = best[pos] + score
+                    if candidate > best[end]:
+                        best[end] = candidate
+                        back[end] = (pos, token_id)
+        if back[n] is None:
+            if self.unk_id is None:
+                raise TokenizerError("SentencePiece unigram text cannot be segmented and no unknown token is defined.")
+            # Fall back one Unicode character at a time, preserving progress.
+            result = []
+            pos = 0
+            while pos < n:
+                choices = [(len(piece), token_id) for piece, token_id, _ in usable
+                           if normalized.startswith(piece, pos)]
+                if choices:
+                    length, token_id = max(choices)
+                    result.append(token_id)
+                    pos += length
+                else:
+                    result.append(self.unk_id)
+                    pos += 1
+            return result
+        result = []
+        pos = n
+        while pos:
+            previous, token_id = back[pos]
+            result.append(token_id)
+            pos = previous
+        result.reverse()
+        return result
+
     def encode(self, text: str, add_special_tokens: bool = True) -> list[int]:
         if not isinstance(text, str):
             raise TypeError("Tokenizer input must be text.")
         ids: list[int] = []
-        cursor = 0
-        while cursor < len(text):
-            match = None
-            for special, token_id in self._specials:
-                if text.startswith(special, cursor):
-                    match = (special, token_id)
-                    break
-            if match:
-                ids.append(match[1])
-                cursor += len(match[0])
-                continue
-            next_special = min(
-                (text.find(s, cursor) for s, _ in self._specials if text.find(s, cursor) >= 0),
-                default=len(text),
-            )
-            segment = text[cursor:next_special]
-            if segment:
-                ids.extend(self._bpe(segment))
-            cursor = next_special
+        model = str(self.model).lower()
+        if model in ("llama", "unigram", "sentencepiece"):
+            ids = self._unigram(text)
+        else:
+            cursor = 0
+            while cursor < len(text):
+                match = None
+                for special, token_id in self._specials:
+                    if text.startswith(special, cursor):
+                        match = (special, token_id)
+                        break
+                if match:
+                    ids.append(match[1])
+                    cursor += len(match[0])
+                    continue
+                next_special = min(
+                    (text.find(s, cursor) for s, _ in self._specials if text.find(s, cursor) >= 0),
+                    default=len(text),
+                )
+                segment = text[cursor:next_special]
+                if segment:
+                    ids.extend(self._bpe(segment))
+                cursor = next_special
         if add_special_tokens and self.add_bos and self.bos_id is not None:
             ids.insert(0, self.bos_id)
         if add_special_tokens and self.add_eos and self.eos_id is not None:
