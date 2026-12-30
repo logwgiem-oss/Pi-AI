@@ -36,7 +36,7 @@ class KernelTests(unittest.TestCase):
 
     def test_q2_k(self):
         # One unit scale, zero minimum, and all quantized values equal one.
-        block = bytes([1] + [0] * 15) + bytes([0x55] * 64) + struct.pack('<ee', 1.0, 0.0)
+        block = bytes([1] * 16) + bytes([0x55] * 64) + struct.pack('<ee', 1.0, 0.0)
         values = decode_q2_k(block, 256)
         self.assertEqual(len(values), 256)
         self.assertTrue(all(value == 1.0 for value in values))
