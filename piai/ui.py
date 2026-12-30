@@ -64,7 +64,7 @@ class PiAIWindow:
         main=tk.Frame(self.root,bg=BG); main.pack(fill="both",expand=True,padx=12,pady=12)
         side=tk.Frame(main,bg=PANEL,width=215); side.pack(side="left",fill="y",padx=(0,10)); side.pack_propagate(False)
         self.lbl(side,"WORKSPACE",bg=PANEL,fg=MUTED,font=("DejaVu Sans",8,"bold")).pack(anchor="w",padx=14,pady=(15,8))
-        for t,fn in [("＋  New chat",self.new_chat),("⌘  Coding assistant",self.toggle_code),("▣  Model manager",self.model_manager),("⚙  Settings",self.settings_dialog),("⬇  Setup local engine",self.setup_engine),("ⓘ  About",self.about)]:
+        for t,fn in [("＋  New chat",self.new_chat),("⌘  Coding assistant",self.toggle_code),("▣  Model manager",self.model_manager),("⚙  Settings",self.settings_dialog),("ⓘ  About",self.about)]:
             self.btn(side,t,fn).pack(fill="x",padx=9,pady=3)
         self.lbl(side,"RECENT CONVERSATIONS",bg=PANEL,fg=MUTED,font=("DejaVu Sans",8,"bold")).pack(anchor="w",padx=14,pady=(17,5))
         self.chatlist=tk.Listbox(side,bg=PANEL,fg=FG,selectbackground="#514080",relief="flat",highlightthickness=0,activestyle="none")
@@ -82,7 +82,7 @@ class PiAIWindow:
         menu=tk.Menubutton(head,text="Menu ▾",bg=PANEL2,fg=FG,relief="flat",padx=8,pady=5)
         menu.pack(side="right",padx=5,pady=3)
         options=tk.Menu(menu,tearoff=0)
-        for label,fn in [("New chat",self.new_chat),("Coding assistant",self.toggle_code),("Model manager",self.model_manager),("Settings",self.settings_dialog),("Set up local engine",self.setup_engine),("About",self.about)]:
+        for label,fn in [("New chat",self.new_chat),("Coding assistant",self.toggle_code),("Model manager",self.model_manager),("Settings",self.settings_dialog),("About",self.about)]:
             options.add_command(label=label,command=fn)
         menu.configure(menu=options)
         center=tk.Frame(self.root,bg=BG); center.pack(fill="both",expand=True,padx=4,pady=4)
@@ -175,8 +175,20 @@ class PiAIWindow:
         path=self.models.directory/name
         self.status.set("Loading model…")
         def worker():
-            try:self.engine.start(path); self.events.put(("status",f"Ready · {name}"))
-            except Exception as e:self.events.put(("error",str(e)))
+            try:
+                # Prepare the runtime automatically on first local use.
+                try:
+                    self.engine._binary()
+                except RuntimeError:
+                    self.events.put(("status","Preparing PiAI local runtime…"))
+                    binary=install_engine()
+                    self.settings.server_path=str(binary)
+                    self.settings.save()
+                    self.engine.settings=self.settings
+                self.engine.start(path)
+                self.events.put(("status",f"Ready · {name}"))
+            except Exception as e:
+                self.events.put(("error",str(e)))
         threading.Thread(target=worker,daemon=True).start()
 
     def send_key(self,_):self.send(); return "break"
@@ -232,7 +244,7 @@ class PiAIWindow:
         hw=detect_hardware()
         self.lbl(w,f"{hw['model']} · {hw['ram_mb'] or '?'} MB RAM",bg=BG,fg=MUTED,wraplength=max(180,sw-30)).pack(anchor="w",padx=8 if compact else 17)
         self.lbl(w,model_advice(hw["ram_mb"]),bg=BG,fg=TEAL,wraplength=max(180,sw-30),justify="left").pack(anchor="w",padx=8 if compact else 17,pady=5)
-        self.lbl(w,"Starter download: Qwen2.5 0.5B Q2_K_L · about 339 MB. It is a small model; Pi 3 inference may still be slow.",bg=BG,fg=MUTED,wraplength=max(180,sw-30),justify="left").pack(anchor="w",padx=8 if compact else 17)
+        self.lbl(w,"Recommended starter for low-memory Raspberry Pi boards: Qwen2.5 0.5B Q2_K_L · about 339 MB. Download once over Wi-Fi; PiAI keeps it in its model folder for offline use. Pi 3 may still run it slowly.",bg=BG,fg=MUTED,wraplength=max(180,sw-30),justify="left").pack(anchor="w",padx=8 if compact else 17)
         listing=tk.Listbox(w,bg=PANEL,fg=FG,selectbackground=PURPLE,relief="flat"); listing.pack(fill="both",expand=True,padx=8 if compact else 17,pady=7)
         def refresh():
             listing.delete(0,"end")
@@ -251,7 +263,7 @@ class PiAIWindow:
                     self.events.put(("downloaded",str(path)))
                 except Exception as e:self.events.put(("error",f"Model download failed: {e}"))
             threading.Thread(target=worker,daemon=True).start()
-        self.btn(row,"Get starter model",starter,True).pack(side="left",fill="x",expand=True)
+        self.btn(row,"Download recommended model",starter,True).pack(side="left",fill="x",expand=True)
         def import_file():
             path=filedialog.askopenfilename(parent=w,filetypes=[("GGUF models","*.gguf")])
             if path:
