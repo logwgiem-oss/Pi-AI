@@ -48,6 +48,7 @@ _BYTE_ENCODER = _byte_encoder()
 class GGUFTokenizer:
     """Tokenizer for common GGUF GPT-2 BPE and unigram token vocabularies."""
     def __init__(self, metadata: dict):
+        self._metadata = metadata
         tokens = metadata.get("tokenizer.ggml.tokens")
         if not isinstance(tokens, list) or not tokens or not all(isinstance(x, str) for x in tokens):
             raise TokenizerError("GGUF is missing tokenizer.ggml.tokens.")
