@@ -42,7 +42,7 @@ class LocalEngine:
         try:
             from llama_cpp import Llama
         except ImportError as exc:
-            raise RuntimeError("PiAI's local inference component is not installed. Run the PiAI installer again.") from exc
+            raise RuntimeError("Local GGUF inference is not installed on this Raspberry Pi. PiAI's installer no longer compiles it because that can freeze a Pi 3. Switch to Online AI in Settings, or install a compatible ARM runtime separately.") from exc
         try:
             model = Llama(
                 model_path=str(model_path), n_ctx=plan["n_ctx"],
