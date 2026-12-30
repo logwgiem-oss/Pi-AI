@@ -4,6 +4,9 @@ Local inference is intentionally in-process. No external server or runtime is
 launched. The built-in GGUF execution engine is not complete yet.
 """
 from pathlib import Path
+import json
+import urllib.error
+import urllib.request
 from .gguf import validate_gguf
 
 
