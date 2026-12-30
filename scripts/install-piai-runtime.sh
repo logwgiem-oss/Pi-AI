@@ -1,70 +1,73 @@
 #!/usr/bin/env bash
-# Install PiAI's prebuilt llama.cpp runtime without compiling on the Raspberry Pi.
+# Install the existing upstream llama.cpp ARM64 release. No compilation is performed.
 set -euo pipefail
 
-OWNER_REPO="logwgiem-oss/Pi-AI"
 MACHINE="$(uname -m)"
 case "$MACHINE" in
-  aarch64|arm64) ARCH="arm64" ;;
-  armv7l) ARCH="armv7" ;;
+  aarch64|arm64) ASSET_PATTERN='^llama-.*-bin-ubuntu-arm64\.tar\.gz$' ;;
+  armv7l|armv6l)
+    echo "No compatible prebuilt ARMv7/32-bit ARM llama-server package is currently published in the upstream llama.cpp releases." >&2
+    echo "PiAI will remain installed and its online mode will work, but local inference cannot be installed on this 32-bit OS without a compatible prebuilt runtime." >&2
+    exit 2
+    ;;
   *)
-    echo "Unsupported CPU architecture for PiAI local runtime: $MACHINE" >&2
-    echo "PiAI supports 32-bit ARMv7 and 64-bit ARM64 runtime packages." >&2
-    exit 1
+    echo "Unsupported CPU architecture for this PiAI runtime installer: $MACHINE" >&2
+    exit 2
     ;;
 esac
 
-command -v curl >/dev/null 2>&1 || { echo "curl is required." >&2; exit 1; }
-command -v python3 >/dev/null 2>&1 || { echo "python3 is required." >&2; exit 1; }
-command -v tar >/dev/null 2>&1 || { echo "tar is required." >&2; exit 1; }
+for tool in curl python3 tar find; do
+  command -v "$tool" >/dev/null 2>&1 || { echo "$tool is required." >&2; exit 1; }
+done
 
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
-ASSET="piai-llama-server-linux-$ARCH.tar.gz"
-API="https://api.github.com/repos/$OWNER_REPO/releases/latest"
-
+API="https://api.github.com/repos/ggml-org/llama.cpp/releases/latest"
 URL="$(curl -fsSL "$API" | python3 -c '
-import json, sys
-data = json.load(sys.stdin)
-name = sys.argv[1]
-print(next((a["browser_download_url"] for a in data.get("assets", []) if a["name"] == name), ""))
-' "$ASSET")"
+import json, re, sys
+release = json.load(sys.stdin)
+pattern = re.compile(sys.argv[1])
+assets = [a for a in release.get("assets", []) if pattern.match(a.get("name", ""))]
+if assets:
+    print(assets[0]["browser_download_url"])
+' "$ASSET_PATTERN")"
 
 if [[ -z "$URL" ]]; then
-  echo "No published PiAI runtime is available for $ARCH." >&2
-  echo "The GitHub Actions runtime build must complete and publish its release first." >&2
+  echo "The latest upstream llama.cpp release has no matching prebuilt ARM64 Ubuntu archive." >&2
   exit 1
 fi
 
 curl -fL --retry 3 --connect-timeout 20 "$URL" -o "$TMP/runtime.tar.gz"
 mkdir "$TMP/unpacked"
 tar -xzf "$TMP/runtime.tar.gz" -C "$TMP/unpacked"
-if [[ ! -s "$TMP/unpacked/llama-server" ]]; then
-  echo "Downloaded runtime archive does not contain llama-server." >&2
+SERVER="$(find "$TMP/unpacked" -type f -name llama-server -perm /111 -print -quit)"
+if [[ -z "$SERVER" ]]; then
+  echo "The upstream archive did not contain an executable llama-server." >&2
   exit 1
 fi
-chmod 0755 "$TMP/unpacked/llama-server"
 
 DEST="$HOME/.local/opt/piai/runtime"
-mkdir -p "$(dirname "$DEST")"
-NEW="$HOME/.local/opt/piai/runtime.new.$$"
-rm -rf "$NEW"
-mv "$TMP/unpacked" "$NEW"
-if [[ -d "$DEST" ]]; then
-  OLD="$HOME/.local/opt/piai/runtime.old.$$"
-  mv "$DEST" "$OLD"
-  if mv "$NEW" "$DEST"; then
-    rm -rf "$OLD"
-  else
-    mv "$OLD" "$DEST"
-    exit 1
-  fi
-else
-  mv "$NEW" "$DEST"
-fi
-
-"$DEST/llama-server" --version >/dev/null 2>&1 || {
-  echo "Installed llama-server failed its startup/version check." >&2
+PARENT="$(dirname "$DEST")"
+mkdir -p "$PARENT"
+NEW="$PARENT/runtime.new.$$"
+OLD="$PARENT/runtime.old.$$"
+rm -rf "$NEW" "$OLD"
+mkdir "$NEW"
+cp "$SERVER" "$NEW/llama-server"
+# Keep shared libraries from the upstream bundle beside the executable.
+find "$TMP/unpacked" -type f \( -name 'lib*.so' -o -name 'lib*.so.*' \) -exec cp -P -t "$NEW" {} +
+chmod 0755 "$NEW/llama-server"
+"$NEW/llama-server" --version >/dev/null 2>&1 || {
+  echo "The downloaded upstream llama-server cannot run on this OS (possibly an incompatible system library)." >&2
+  rm -rf "$NEW"
   exit 1
 }
-echo "PiAI $ARCH runtime installed at $DEST/llama-server"
+
+if [[ -d "$DEST" ]]; then mv "$DEST" "$OLD"; fi
+if mv "$NEW" "$DEST"; then
+  rm -rf "$OLD"
+else
+  [[ ! -d "$OLD" ]] || mv "$OLD" "$DEST"
+  exit 1
+fi
+echo "Upstream llama.cpp ARM64 runtime installed at $DEST/llama-server"
