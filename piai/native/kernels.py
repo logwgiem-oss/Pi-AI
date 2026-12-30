@@ -164,3 +164,29 @@ def decode_q4_k(data: bytes, elements: int) -> list[float]:
                 else:
                     output.extend(scale * (byte >> 4) - minimum for byte in chunk)
     return output
+
+
+def decode_q2_k(data: bytes, elements: int) -> list[float]:
+    """Decode GGML Q2_K blocks (256 values, 84 bytes per block)."""
+    if elements < 0 or elements % 256:
+        raise KernelError("Q2_K element count must be a non-negative multiple of 256.")
+    expected = (elements // 256) * 84
+    if len(data) != expected:
+        raise KernelError(f"Q2_K payload has {len(data)} bytes; expected {expected}.")
+    output: list[float] = []
+    for base in range(0, len(data), 84):
+        scales = data[base:base + 16]
+        qs = data[base + 16:base + 80]
+        d, dmin = _half(data, base + 80), _half(data, base + 82)
+        # Each scale/min pair covers 16 values. Four 2-bit planes are
+        # packed into each 32-byte half of qs.
+        for half in range(2):
+            chunk = qs[half * 32:(half + 1) * 32]
+            for plane in range(4):
+                for lane, packed in enumerate(chunk):
+                    group = half * 8 + plane * 2 + (lane // 16)
+                    scale = scales[group] & 0x0F
+                    minimum = scales[group] >> 4
+                    quant = (packed >> (2 * plane)) & 0x03
+                    output.append(d * scale * quant - dmin * minimum)
+    return output
