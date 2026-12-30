@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from piai.gguf import read_header, read_metadata, read_tensor_directory, validate_gguf, GGUFError
+from piai.gguf import read_header, read_metadata, read_tensor_directory, inspect_gguf, validate_gguf, GGUFError
 
 
 def string(value):
@@ -38,6 +38,9 @@ class GGUFTests(unittest.TestCase):
             self.assertEqual(metadata["general.architecture"], "qwen2")
             self.assertEqual(metadata["general.alignment"], 32)
             self.assertEqual(validate_gguf(path), header)
+            info = inspect_gguf(path)
+            self.assertEqual(info["architecture"], "qwen2")
+            self.assertEqual(info["tensor_names"], ["weight"])
 
     def test_reads_tensor_descriptor_and_offset(self):
         with tempfile.TemporaryDirectory() as tmp:
