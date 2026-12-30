@@ -49,11 +49,16 @@ class LocalEngine:
         except Exception:
             store.close()
             raise
+        try:
+            decoder = Decoder(store, config)
+        except Exception:
+            store.close()
+            raise
         self.store = store
         self.model_path = path
         self.config = config
         self.tokenizer = tokenizer
-        self.decoder = Decoder(store, config)
+        self.decoder = decoder
 
     def generate(self, prompt, max_new_tokens=64):
         if self.decoder is None or self.tokenizer is None:
