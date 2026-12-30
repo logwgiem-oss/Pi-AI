@@ -1,89 +1,40 @@
-"""Starts llama.cpp locally and sends chat requests to its OpenAI-compatible API."""
+"""PiAI inference interfaces.
 
-import json
-import shutil
-import subprocess
-import threading
-import time
-import urllib.request
-import urllib.error
+Local inference is intentionally in-process. No external server or runtime is
+launched. The built-in GGUF execution engine is not complete yet.
+"""
 from pathlib import Path
 from .gguf import validate_gguf
 
 
 class LocalEngine:
-    """Controls a llama.cpp server bound to loopback only."""
+    """Reserved interface for PiAI's future in-process GGUF engine."""
+
     def __init__(self, settings):
         self.settings = settings
-        self.process = None
         self.model = None
-        self.lock = threading.RLock()
-
-    def _binary(self):
-        value = self.settings.server_path
-        found = shutil.which(value) if "/" not in value else (value if Path(value).is_file() else None)
-        if not found:
-            bundled = Path(__file__).resolve().parent.parent / "bin" / "llama-server"
-            if bundled.is_file():
-                found = str(bundled)
-        if not found:
-            raise RuntimeError("No local inference runner is bundled or configured. PiAI will not download or build llama.cpp. A compatible prebuilt llama-server must be supplied by the PiAI package before local GGUF chat can run.")
-        return found
 
     def is_running(self):
-        return self.process is not None and self.process.poll() is None
+        return False
 
     def stop(self):
-        with self.lock:
-            proc = self.process
-            self.process = None
-            self.model = None
-            if proc and proc.poll() is None:
-                proc.terminate()
-                try:
-                    proc.wait(timeout=8)
-                except subprocess.TimeoutExpired:
-                    proc.kill()
-                    proc.wait(timeout=3)
+        self.model = None
 
     def start(self, model_path):
         model_path = Path(model_path).expanduser().resolve()
         if not model_path.is_file() or model_path.suffix.lower() != ".gguf":
             raise ValueError("Select a valid GGUF model.")
         validate_gguf(model_path)
-        with self.lock:
-            if self.is_running() and self.model == model_path:
-                return
-            self.stop()
-            cmd = [self._binary(), "-m", str(model_path), "--host", "127.0.0.1", "--port", str(self.settings.port), "-c", str(self.settings.context_size)]
-            if self.settings.threads > 0:
-                cmd += ["-t", str(self.settings.threads)]
-            self.process = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            self.model = model_path
-        health = f"http://127.0.0.1:{self.settings.port}/health"
-        for _ in range(180):
-            if self.process.poll() is not None:
-                self.stop()
-                raise RuntimeError("llama-server exited while loading. The model may be too large or incompatible with this Pi.")
-            try:
-                with urllib.request.urlopen(health, timeout=1) as response:
-                    if response.status == 200:
-                        return
-            except Exception:
-                time.sleep(1)
-        self.stop()
-        raise RuntimeError("Model did not finish loading within 3 minutes. Try a smaller model or lower context size.")
+        raise RuntimeError(
+            "This GGUF file is valid, but PiAI's built-in inference engine "
+            "is still under development. No external runtime will be used."
+        )
 
     def chat(self, messages):
-        url = f"http://127.0.0.1:{self.settings.port}/v1/chat/completions"
-        body = json.dumps({"messages": messages, "temperature": self.settings.temperature, "max_tokens": self.settings.max_tokens, "stream": False}).encode()
-        req = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json"})
-        try:
-            with urllib.request.urlopen(req, timeout=900) as response:
-                data = json.loads(response.read())
-            return data["choices"][0]["message"]["content"].strip()
-        except (urllib.error.URLError, KeyError, IndexError, ValueError) as exc:
-            raise RuntimeError(f"Local AI request failed: {exc}") from exc
+        raise RuntimeError(
+            "Local text generation is not available yet. PiAI's built-in "
+            "GGUF inference engine is still under development."
+        )
 
 
 class OnlineEngine:
