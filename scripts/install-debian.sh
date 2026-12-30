@@ -6,7 +6,7 @@ PYTHON="${PYTHON:-python3}"
 command -v "$PYTHON" >/dev/null 2>&1 || { echo "Python 3 is required."; exit 1; }
 if command -v apt-get >/dev/null 2>&1; then
   echo "Installing PiAI desktop prerequisites..."
-  sudo apt-get install -y python3-tk python3-venv
+  sudo apt-get install -y python3-tk python3-venv curl
 fi
 "$PYTHON" -c 'import tkinter' >/dev/null 2>&1 || { echo "Tkinter is missing; install python3-tk."; exit 1; }
 DEST="$HOME/.local/opt/piai"
