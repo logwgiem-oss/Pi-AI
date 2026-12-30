@@ -1,5 +1,6 @@
 """Tests for the native GGUF tensor access layer."""
 
+import math
 import struct
 import tempfile
 import unittest
@@ -21,7 +22,11 @@ def make_gguf(path, shape=(32,)):
     data += string("weight") + struct.pack("<I", len(shape)) + struct.pack("<" + "Q" * len(shape), *shape)
     data += struct.pack("<IQ", 2, 0)  # Q4_0, data offset 0
     data += b"\0" * ((-len(data)) % 32)
-    data += struct.pack("<e", 1.0) + bytes([0x98] * 16)
+    block = struct.pack("<e", 1.0) + bytes([0x98] * 16)
+    elements = math.prod(shape)
+    if elements % 32:
+        raise ValueError("Q4_0 test tensors must contain complete 32-value blocks.")
+    data += block * (elements // 32)
     path.write_bytes(data)
 
 
