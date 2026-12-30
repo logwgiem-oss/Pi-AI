@@ -1,0 +1,48 @@
+import math
+import unittest
+
+from piai.native.kernels import (
+    KernelError, decode_q2_k, decode_q4_0, decode_q4_1, decode_q4_k,
+    decode_q5_0, decode_q5_1, decode_q5_k, decode_q6_k, decode_q8_0, matvec,
+)
+
+
+class QuantizedKernelTests(unittest.TestCase):
+    def test_rejects_wrong_block_lengths(self):
+        cases = (
+            (decode_q4_0, 32, 17), (decode_q4_1, 32, 19),
+            (decode_q5_0, 32, 21), (decode_q5_1, 32, 23),
+            (decode_q8_0, 32, 33), (decode_q2_k, 256, 83),
+            (decode_q4_k, 256, 143), (decode_q5_k, 256, 175),
+            (decode_q6_k, 256, 209),
+        )
+        for decoder, count, size in cases:
+            with self.subTest(decoder=decoder.__name__):
+                with self.assertRaises(KernelError):
+                    decoder(bytes(size), count)
+
+    def test_zero_blocks_decode_to_zero(self):
+        cases = (
+            (decode_q4_0, 32, 18), (decode_q4_1, 32, 20),
+            (decode_q5_0, 32, 22), (decode_q5_1, 32, 24),
+            (decode_q8_0, 32, 34), (decode_q2_k, 256, 84),
+            (decode_q4_k, 256, 144), (decode_q5_k, 256, 176),
+            (decode_q6_k, 256, 210),
+        )
+        for decoder, count, size in cases:
+            with self.subTest(decoder=decoder.__name__):
+                values = decoder(bytes(size), count)
+                self.assertEqual(len(values), count)
+                self.assertTrue(all(value == 0.0 for value in values))
+
+    def test_dense_matvec(self):
+        self.assertEqual(matvec([1, 2, 3, 4, 5, 6], [2, 1, -1], 2, 3),
+                         [-1.0, -1.0])
+
+    def test_dense_matvec_rejects_shape_mismatch(self):
+        with self.assertRaises(KernelError):
+            matvec([1.0], [1.0, 2.0], 1, 1)
+
+
+if __name__ == "__main__":
+    unittest.main()
