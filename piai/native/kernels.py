@@ -125,3 +125,39 @@ def matvec(weights: Sequence[float], vector: Sequence[float],
         result.append(math.fsum(weights[start + col] * vector[col]
                                 for col in range(columns)))
     return result
+
+
+def decode_q4_k(data: bytes, elements: int) -> list[float]:
+    """Decode GGML Q4_K blocks (256 values, 144 bytes per block).
+
+    Each block stores fp16 super-scales d/dmin, twelve packed 6-bit
+    scale/min values, then 128 bytes containing paired 4-bit values.
+    """
+    if elements < 0 or elements % 256:
+        raise KernelError("Q4_K element count must be a non-negative multiple of 256.")
+    expected = (elements // 256) * 144
+    if len(data) != expected:
+        raise KernelError(f"Q4_K payload has {len(data)} bytes; expected {expected}.")
+    output: list[float] = []
+    for base in range(0, len(data), 144):
+        d, dmin = _half(data, base), _half(data, base + 2)
+        packed_scales = data[base + 4:base + 16]
+        qs = data[base + 16:base + 144]
+        scales, mins = [], []
+        for j in range(8):
+            if j < 4:
+                scales.append(packed_scales[j] & 0x3F)
+                mins.append(packed_scales[j + 4] & 0x3F)
+            else:
+                scales.append((packed_scales[j + 4] & 0x0F) |
+                              ((packed_scales[j - 4] >> 6) << 4))
+                mins.append((packed_scales[j + 4] >> 4) |
+                            ((packed_scales[j] >> 6) << 4))
+        # Eight 32-value groups; each group consumes 16 bytes, with
+        # low nibbles followed by high nibbles.
+        for group in range(8):
+            scale, minimum = d * scales[group], dmin * mins[group]
+            chunk = qs[group * 16:(group + 1) * 16]
+            output.extend(scale * (byte & 15) - minimum for byte in chunk)
+            output.extend(scale * (byte >> 4) - minimum for byte in chunk)
+    return output
