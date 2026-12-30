@@ -54,6 +54,49 @@ def decode_q4_1(data: bytes, elements: int) -> list[float]:
     return output
 
 
+def decode_q5_0(data: bytes, elements: int) -> list[float]:
+    """Decode GGML Q5_0 blocks (32 values, fp16 scale, high bits, packed nibbles)."""
+    if elements < 0 or elements % 32:
+        raise KernelError("Q5_0 element count must be a non-negative multiple of 32.")
+    expected = (elements // 32) * 22
+    if len(data) != expected:
+        raise KernelError(f"Q5_0 payload has {len(data)} bytes; expected {expected}.")
+    output: list[float] = []
+    for base in range(0, len(data), 22):
+        scale = _half(data, base)
+        high = int.from_bytes(data[base + 2:base + 6], "little")
+        packed = data[base + 6:base + 22]
+        for i, byte in enumerate(packed):
+            lo = (byte & 15) | (((high >> i) & 1) << 4)
+            hi = (byte >> 4) | (((high >> (i + 16)) & 1) << 4)
+            output.append(scale * (lo - 16))
+        for i, byte in enumerate(packed):
+            hi = (byte >> 4) | (((high >> (i + 16)) & 1) << 4)
+            output.append(scale * (hi - 16))
+    return output
+
+
+def decode_q5_1(data: bytes, elements: int) -> list[float]:
+    """Decode GGML Q5_1 blocks (32 values, fp16 scale/min, high bits, nibbles)."""
+    if elements < 0 or elements % 32:
+        raise KernelError("Q5_1 element count must be a non-negative multiple of 32.")
+    expected = (elements // 32) * 24
+    if len(data) != expected:
+        raise KernelError(f"Q5_1 payload has {len(data)} bytes; expected {expected}.")
+    output: list[float] = []
+    for base in range(0, len(data), 24):
+        scale, minimum = _half(data, base), _half(data, base + 2)
+        high = int.from_bytes(data[base + 4:base + 8], "little")
+        packed = data[base + 8:base + 24]
+        for i, byte in enumerate(packed):
+            lo = (byte & 15) | (((high >> i) & 1) << 4)
+            output.append(scale * lo + minimum)
+        for i, byte in enumerate(packed):
+            hi = (byte >> 4) | (((high >> (i + 16)) & 1) << 4)
+            output.append(scale * hi + minimum)
+    return output
+
+
 def decode_q8_0(data: bytes, elements: int) -> list[float]:
     """Decode GGML Q8_0 blocks (32 signed bytes and one fp16 scale)."""
     if elements < 0 or elements % 32:
