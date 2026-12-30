@@ -153,11 +153,14 @@ def decode_q4_k(data: bytes, elements: int) -> list[float]:
                               ((packed_scales[j - 4] >> 6) << 4))
                 mins.append((packed_scales[j + 4] >> 4) |
                             ((packed_scales[j] >> 6) << 4))
-        # Eight 32-value groups; each group consumes 16 bytes, with
-        # low nibbles followed by high nibbles.
-        for group in range(8):
-            scale, minimum = d * scales[group], dmin * mins[group]
-            chunk = qs[group * 16:(group + 1) * 16]
-            output.extend(scale * (byte & 15) - minimum for byte in chunk)
-            output.extend(scale * (byte >> 4) - minimum for byte in chunk)
+        # Four 64-value groups. Each 32-byte chunk contains 32
+        # low-nibble values followed by 32 high-nibble values.
+        for group in range(4):
+            chunk = qs[group * 32:(group + 1) * 32]
+            for half in range(2):
+                scale, minimum = d * scales[group * 2 + half], dmin * mins[group * 2 + half]
+                if half == 0:
+                    output.extend(scale * (byte & 15) - minimum for byte in chunk)
+                else:
+                    output.extend(scale * (byte >> 4) - minimum for byte in chunk)
     return output
