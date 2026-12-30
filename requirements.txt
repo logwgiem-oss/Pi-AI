@@ -1,2 +1,2 @@
-# In-process GGUF inference library; no llama-server or external runtime process.
-llama-cpp-python>=0.3.16,<0.4
+# PiAI's desktop interface uses Python's standard library.
+# Local GGUF inference is an optional component and is not compiled during install.
