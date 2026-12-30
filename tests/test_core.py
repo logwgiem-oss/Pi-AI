@@ -28,8 +28,9 @@ class CoreTests(unittest.TestCase):
 
     def test_settings_defaults(self):
         settings = Settings()
-        self.assertEqual(settings.port, 8089)
-        self.assertEqual(settings.host, "127.0.0.1")
+        self.assertTrue(settings.online_mode)
+        self.assertEqual(settings.online_model, "kilo-auto/free")
+        self.assertFalse(hasattr(settings, "server_path"))
 
 
 if __name__ == "__main__":
