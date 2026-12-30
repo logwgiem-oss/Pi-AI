@@ -190,3 +190,77 @@ def decode_q2_k(data: bytes, elements: int) -> list[float]:
                     quant = (packed >> (2 * plane)) & 0x03
                     output.append(d * scale * quant - dmin * minimum)
     return output
+
+
+def _unpack_k_scales(data: bytes) -> tuple[list[int], list[int]]:
+    """Unpack the eight 6-bit scale and minimum pairs used by K-quants."""
+    if len(data) != 12:
+        raise KernelError("K-quant scale metadata must contain 12 bytes.")
+    scales, mins = [], []
+    for j in range(4):
+        scales.append(data[j] & 0x3F)
+        mins.append(data[j + 4] & 0x3F)
+    for j in range(4, 8):
+        scales.append((data[j + 4] & 0x0F) | ((data[j - 4] >> 6) << 4))
+        mins.append((data[j + 4] >> 4) | ((data[j] >> 6) << 4))
+    return scales, mins
+
+
+def decode_q5_k(data: bytes, elements: int) -> list[float]:
+    """Decode GGML Q5_K blocks (256 values, 176 bytes per block)."""
+    if elements < 0 or elements % 256:
+        raise KernelError("Q5_K element count must be a non-negative multiple of 256.")
+    expected = (elements // 256) * 176
+    if len(data) != expected:
+        raise KernelError(f"Q5_K payload has {len(data)} bytes; expected {expected}.")
+    output: list[float] = []
+    for base in range(0, len(data), 176):
+        d, dmin = _half(data, base), _half(data, base + 2)
+        scales, mins = _unpack_k_scales(data[base + 4:base + 16])
+        qh = data[base + 16:base + 48]
+        qs = data[base + 48:base + 176]
+        for group in range(4):
+            for i in range(32):
+                packed = qs[group * 32 + i]
+                high = qh[i]
+                q0 = (packed & 15) | (((high >> (2 * group)) & 1) << 4)
+                q1 = (packed >> 4) | (((high >> (2 * group + 1)) & 1) << 4)
+                s0, s1 = scales[group * 2], scales[group * 2 + 1]
+                m0, m1 = mins[group * 2], mins[group * 2 + 1]
+                output.append(d * s0 * q0 - dmin * m0)
+                output.append(d * s1 * q1 - dmin * m1)
+    return output
+
+
+def decode_q6_k(data: bytes, elements: int) -> list[float]:
+    """Decode GGML Q6_K blocks (256 values, 210 bytes per block)."""
+    if elements < 0 or elements % 256:
+        raise KernelError("Q6_K element count must be a non-negative multiple of 256.")
+    expected = (elements // 256) * 210
+    if len(data) != expected:
+        raise KernelError(f"Q6_K payload has {len(data)} bytes; expected {expected}.")
+    output: list[float] = []
+    for base in range(0, len(data), 210):
+        ql = data[base:base + 128]
+        qh = data[base + 128:base + 192]
+        scales = struct.unpack_from("<16b", data, base + 192)
+        d = _half(data, base + 208)
+        values = [0.0] * 256
+        for half in range(2):
+            low = ql[half * 64:half * 64 + 64]
+            high = qh[half * 32:half * 32 + 32]
+            for i in range(32):
+                a, b = low[i], low[i + 32]
+                h = high[i]
+                quantized = (
+                    (a & 15) | ((h & 3) << 4),
+                    (b & 15) | (((h >> 2) & 3) << 4),
+                    (a >> 4) | (((h >> 4) & 3) << 4),
+                    (b >> 4) | (((h >> 6) & 3) << 4),
+                )
+                indexes = (i, i + 32, i + 64, i + 96)
+                scale_indexes = (i // 16, i // 16 + 2, i // 16 + 4, i // 16 + 6)
+                for index, q, scale_index in zip(indexes, quantized, scale_indexes):
+                    values[half * 128 + index] = d * scales[half * 8 + scale_index] * (q - 32)
+        output.extend(values)
+    return output
