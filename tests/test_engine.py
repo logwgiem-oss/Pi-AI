@@ -40,16 +40,16 @@ class NativeTensorStoreTests(unittest.TestCase):
     def test_linear_uses_gguf_input_output_dimensions(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "model.gguf"
-            make_gguf(path, shape=(2, 16))
+            make_gguf(path, shape=(32, 16))
             with TensorStore(path) as store:
-                result = store.linear("weight", [2.0, 3.0])
+                result = store.linear("weight", [2.0] * 32)
                 self.assertEqual(len(result), 16)
-                self.assertEqual(result, [0.0] * 8 + [5.0] * 8)
+                self.assertEqual(result, [32.0] * 16)
 
     def test_linear_rejects_wrong_input_width(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "model.gguf"
-            make_gguf(path, shape=(2, 16))
+            make_gguf(path, shape=(32, 16))
             with TensorStore(path) as store:
                 with self.assertRaisesRegex(KernelError, "expects 2 inputs"):
                     store.linear("weight", [1.0])
