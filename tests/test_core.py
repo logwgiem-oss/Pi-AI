@@ -26,12 +26,11 @@ class CoreTests(unittest.TestCase):
         self.assertIn("limited RAM", model_advice(512))
         self.assertTrue(model_advice(8192))
 
-    def test_settings_defaults(self):
+    def test_settings_default_to_local_mode(self):
         settings = Settings()
-        self.assertTrue(settings.online_mode)
+        self.assertFalse(settings.online_mode)
         self.assertEqual(settings.online_model, "kilo-auto/free")
         self.assertFalse(hasattr(settings, "server_path"))
 
 
-if __name__ == "__main__":
-    unittest.main()
+if __name__ == "__main__": unittest.main()
