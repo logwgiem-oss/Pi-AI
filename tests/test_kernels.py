@@ -37,7 +37,7 @@ class QuantizedKernelTests(unittest.TestCase):
 
     def test_dense_matvec(self):
         self.assertEqual(matvec([1, 2, 3, 4, 5, 6], [2, 1, -1], 2, 3),
-                         [-1.0, -1.0])
+                         [1.0, 7.0])
 
     def test_dense_matvec_rejects_shape_mismatch(self):
         with self.assertRaises(KernelError):
