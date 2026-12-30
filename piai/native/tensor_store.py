@@ -104,3 +104,29 @@ class TensorStore:
             "tensor_count": len(self.tensors),
             "tensor_types": sorted({item["type"] for item in self.tensors.values()}),
         }
+
+    def vector(self, name):
+        """Return a one-dimensional tensor after validating its rank."""
+        item = self.descriptor(name)
+        if len(item["shape"]) != 1:
+            raise KernelError(f"Tensor {name} is not a vector.")
+        return self.values(name)
+
+    def linear(self, name, vector):
+        """Apply a GGUF linear weight [input, output] to an input vector.
+
+        GGML stores the input dimension first, so each output channel is
+        one contiguous input-width row in the decoded tensor payload.
+        """
+        from .kernels import matvec
+        item = self.descriptor(name)
+        shape = item["shape"]
+        if len(shape) != 2:
+            raise KernelError(f"Linear tensor {name} must have rank two.")
+        input_width, output_width = shape
+        if len(vector) != input_width:
+            raise KernelError(
+                f"Linear tensor {name} expects {input_width} inputs; got {len(vector)}."
+            )
+        weights = self.values(name)
+        return matvec(weights, vector, output_width, input_width)
