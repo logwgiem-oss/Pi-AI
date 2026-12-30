@@ -51,7 +51,7 @@ chmod +x scripts/install-debian.sh
 ./scripts/install-debian.sh
 ```
 
-The installer prepares a Python virtual environment and creates the PiAI desktop shortcut. It does not compile llama.cpp on the customer's Raspberry Pi, so setup avoids the lengthy native build and its temporary build files. The PiAI chat interface remains the only chat application. Local GGUF chat additionally requires a compatible llama.cpp runtime; a prebuilt runtime package for each supported Linux ARM architecture still needs to be built, tested and published before the installer can download it automatically. Until then, use PiAI's online mode if no compatible local runtime is already installed.
+The installer prepares a Python virtual environment and creates the PiAI desktop shortcut. It does not compile llama.cpp on the customer's Raspberry Pi. It detects ARMv7 or ARM64 and attempts to download the matching PiAI runtime release into `~/.local/opt/piai/runtime/`; PiAI then launches that runtime privately while all typing and chat remain in the PiAI window. The `.github/workflows/build-runtimes.yml` workflow builds and publishes the architecture-specific runtime packages. The first runtime release must be produced by running the **Build Raspberry Pi runtimes** workflow in the GitHub Actions tab. Until that workflow succeeds and publishes both assets, automatic local-runtime installation is not yet available; PiAI's online mode remains usable.
 
 **Runtime note:** 32-bit ARMv7 and 64-bit ARM64 require different compatible native builds. Do not assume one binary works on both. A successful build on one board does not prove compatibility with another.
 
