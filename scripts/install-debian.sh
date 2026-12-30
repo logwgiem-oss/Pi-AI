@@ -20,9 +20,12 @@ mkdir -p "$DEST/piai" "$DEST/assets" "$BIN" "$APPS" "$ICON_DIR" "$DESKTOP_DIR"
 cp "$ROOT"/piai/*.py "$DEST/piai/"
 cp "$ROOT/requirements.txt" "$DEST/requirements.txt"
 "$PYTHON" -m venv --system-site-packages "$DEST/.venv"
-echo "Installing llama-cpp-python. On Raspberry Pi 3 this may take a while to compile..."
-CMAKE_ARGS="-DGGML_NATIVE=OFF" "$DEST/.venv/bin/python" -m pip install --upgrade pip wheel
-CMAKE_ARGS="-DGGML_NATIVE=OFF" "$DEST/.venv/bin/python" -m pip install -r "$DEST/requirements.txt"
+echo "Installing llama-cpp-python from source for this Raspberry Pi's system libraries..."
+# Binary wheels may require a newer glibc than Raspberry Pi OS provides.
+# Remove any incompatible wheel, then compile against the Pi's own libc.
+"$DEST/.venv/bin/python" -m pip uninstall -y llama-cpp-python >/dev/null 2>&1 || true
+"$DEST/.venv/bin/python" -m pip install --upgrade pip wheel
+CMAKE_ARGS="-DGGML_NATIVE=OFF -DGGML_OPENMP=ON" "$DEST/.venv/bin/python" -m pip install --no-binary=llama-cpp-python -r "$DEST/requirements.txt"
 ICON_NAME="applications-science"
 if [[ -f "$ROOT/assets/piai-icon.png" ]]; then
   install -m 0644 "$ROOT/assets/piai-icon.png" "$DEST/assets/piai-icon.png"
