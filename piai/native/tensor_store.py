@@ -16,7 +16,8 @@ _TYPES = {
     3: (32, 20, decode_q4_1),
     6: (32, 22, decode_q5_0),
     7: (32, 24, decode_q5_1),
-    8: (32, 34, decode_q8_0),\n    12: (256, 144, decode_q4_k),
+    8: (32, 34, decode_q8_0),
+    12: (256, 144, decode_q4_k),
 }
 
 
