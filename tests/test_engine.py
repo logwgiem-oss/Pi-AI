@@ -1,47 +1,59 @@
-"""Tests for PiAI's in-process local inference adapter."""
+"""Tests for the native GGUF tensor access layer."""
+
+import struct
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch, MagicMock
-from piai.engine import LocalEngine
-from piai.config import Settings
+
+from piai.native.tensor_store import TensorStore
+from piai.native.kernels import KernelError
 
 
 def make_gguf(path):
-    key=b"general"
-    value=b"qwen"
-    data=b"GGUF"+(3).to_bytes(4,"little")+(1).to_bytes(8,"little")+(1).to_bytes(8,"little")
-    data+=len(key).to_bytes(8,"little")+key+(8).to_bytes(4,"little")
-    data+=len(value).to_bytes(8,"little")+value
-    path.write_bytes(data+b"\\0"*64)
+    def string(value):
+        raw = value.encode("utf-8")
+        return struct.pack("<Q", len(raw)) + raw
+
+    data = bytearray(b"GGUF")
+    data += struct.pack("<IQQ", 3, 1, 2)
+    data += string("general.architecture") + struct.pack("<I", 8) + string("qwen2")
+    data += string("general.alignment") + struct.pack("<II", 4, 32)
+    data += string("weight") + struct.pack("<I", 1) + struct.pack("<Q", 32)
+    data += struct.pack("<IQ", 2, 0)  # Q4_0, data offset 0
+    data += b"\0" * ((-len(data)) % 32)
+    data += struct.pack("<e", 1.0) + bytes([0x98] * 16)
+    path.write_bytes(data)
 
 
-class EngineTests(unittest.TestCase):
-    def test_rejects_invalid_model(self):
+class NativeTensorStoreTests(unittest.TestCase):
+    def test_reads_and_decodes_quantized_tensor(self):
         with tempfile.TemporaryDirectory() as tmp:
-            path=Path(tmp)/"bad.gguf"; path.write_bytes(b"not GGUF")
-            with self.assertRaises(ValueError): LocalEngine(Settings()).start(path)
+            path = Path(tmp) / "model.gguf"
+            make_gguf(path)
+            with TensorStore(path) as store:
+                self.assertEqual(store.summary()["architecture"], "qwen2")
+                self.assertEqual(store.names(), ("weight",))
+                values = store.values("weight")
+                self.assertEqual(values[:16], [0.0] * 16)
+                self.assertEqual(values[16:], [1.0] * 16)
 
-    def test_load_and_chat_use_in_process_library(self):
+    def test_rejects_missing_tensor(self):
         with tempfile.TemporaryDirectory() as tmp:
-            path=Path(tmp)/"model.gguf"; make_gguf(path)
-            fake=MagicMock()
-            fake.create_chat_completion.return_value={"choices":[{"message":{"content":"Hello from local model"}}]}
-            module=MagicMock(); module.Llama.return_value=fake
-            with patch.dict("sys.modules",{"llama_cpp":module}):
-                engine=LocalEngine(Settings()); engine.start(path)
-                self.assertTrue(engine.is_running())
-                self.assertEqual(engine.chat([{"role":"user","content":"Hi"}]),"Hello from local model")
-                module.Llama.assert_called_once()
-                fake.create_chat_completion.assert_called_once()
-                engine.stop(); self.assertFalse(engine.is_running())
+            path = Path(tmp) / "model.gguf"
+            make_gguf(path)
+            with TensorStore(path) as store:
+                with self.assertRaisesRegex(KeyError, "not found"):
+                    store.values("missing")
 
-    def test_missing_library_is_clear_error(self):
+    def test_rejects_unsupported_quantization(self):
         with tempfile.TemporaryDirectory() as tmp:
-            path=Path(tmp)/"model.gguf"; make_gguf(path)
-            engine=LocalEngine(Settings())
-            with patch.dict("sys.modules",{"llama_cpp":None}):
-                with self.assertRaisesRegex(RuntimeError,"not installed"): engine.start(path)
+            path = Path(tmp) / "model.gguf"
+            make_gguf(path)
+            with TensorStore(path) as store:
+                store.tensors["weight"]["type"] = 99
+                with self.assertRaises(KernelError):
+                    store.values("weight")
 
 
-if __name__=="__main__": unittest.main()
+if __name__ == "__main__":
+    unittest.main()
