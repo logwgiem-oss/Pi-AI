@@ -19,8 +19,6 @@ class LocalEngine:
         self.model_path = None
         self.config = None
         self.tokenizer = None
-        self.config = None
-        self.tokenizer = None
 
     def is_running(self):
         return self.store is not None
@@ -30,6 +28,8 @@ class LocalEngine:
             self.store.close()
         self.store = None
         self.model_path = None
+        self.config = None
+        self.tokenizer = None
 
     def start(self, model_path):
         path = Path(model_path).expanduser().resolve()
