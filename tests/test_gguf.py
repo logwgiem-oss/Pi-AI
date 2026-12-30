@@ -59,6 +59,27 @@ class GGUFTests(unittest.TestCase):
             with self.assertRaises(GGUFError):
                 validate_gguf(path)
 
+    def test_rejects_truncated_tensor_payload(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "truncated.gguf"
+            path.write_bytes(tiny_gguf()[:-4])
+            with self.assertRaises(GGUFError):
+                validate_gguf(path)
+
+    def test_rejects_duplicate_metadata_keys(self):
+        data = bytearray(b"GGUF")
+        data += struct.pack("<IQQ", 3, 1, 2)
+        data += string("general.architecture") + struct.pack("<I", 8) + string("qwen2")
+        data += string("general.architecture") + struct.pack("<I", 8) + string("qwen2")
+        data += string("weight") + struct.pack("<I", 1) + struct.pack("<Q", 2)
+        data += struct.pack("<IQ", 0, 0)
+        data += b"\\0" * ((-len(data)) % 32) + b"\\0" * 8
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "duplicate.gguf"
+            path.write_bytes(data)
+            with self.assertRaises(GGUFError):
+                read_metadata(path)
+
 
 if __name__ == "__main__":
     unittest.main()
