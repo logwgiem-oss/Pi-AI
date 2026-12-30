@@ -2,24 +2,26 @@
 
 ## Architecture
 
-- `piai/ui.py` contains the Tkinter interface and application workflow. Keep widget updates on Tk's main thread. Background workers send results through the window's `events` queue; `_poll` applies them on the UI thread.
-- `piai/engine.py` contains the local and hosted chat adapters. Local inference imports `llama-cpp-python` lazily and loads GGUF models in-process.
-- `piai/gguf.py` reads GGUF headers, metadata and tensor descriptors. It intentionally does not load tensor weights or perform inference.
-- `piai/models.py` imports and downloads model files. Downloads use a temporary `.part` file and are promoted only after validation.
-- `piai/config.py` and `piai/paths.py` manage settings and per-user paths.
+- `piai/ui.py` contains the Tkinter interface and application workflow. Keep widget updates on Tk's main thread; background workers send results through the window's event queue.
+- `piai/engine.py` owns local GGUF model loading, prompt construction and generation.
+- `piai/gguf.py` reads GGUF headers, metadata and tensor descriptors without loading all weights.
+- `piai/native/tokenizer.py` implements tokenization from GGUF metadata.
+- `piai/native/kernels.py` implements tensor decoding and numerical primitives.
+- `piai/native/tensor_store.py` memory-maps GGUF payloads and decodes requested tensor slices.
+- `piai/native/transformer.py` implements the decoder and KV cache.
+- `piai/models.py` imports and downloads model files. Downloads are validated before publication.
 - `piai/database.py` stores conversation history in SQLite.
-- `piai/hardware.py` detects the host and provides model-size guidance.
-- `scripts/` contains desktop installation and removal scripts; `tests/` contains unit tests.
+- `scripts/` contains installation and removal scripts; `tests/` contains automated tests.
 
 ## Maintenance rules
 
-1. Preserve the separation between UI, model storage and inference.
+1. PiAI owns its GGUF reader, tokenizer, tensor kernels and inference engine. Do not add llama.cpp, llama-cpp-python or another external inference runtime.
 2. Do not load full tensor payloads into Python just to inspect a GGUF file.
-3. Keep downloads atomic: validate the temporary file before replacing the final model.
-4. Keep local inference optional at import time so online mode can start without the native dependency.
-5. Treat memory and thread settings as hardware-dependent; verify changes on actual Raspberry Pi boards.
-6. Add or update tests whenever parsing, persistence, downloading or engine behaviour changes.
-7. Do not claim a board/model combination is supported until it has been tested on that hardware.
+3. Keep model downloads atomic: validate the temporary file before replacing the final file.
+4. Validate model architecture, tensor shapes and quantization types before generation.
+5. Keep memory use bounded; avoid materializing full multi-gigabyte matrices.
+6. Add tests whenever parsing, tokenization, quantization, persistence or engine behaviour changes.
+7. Do not claim model/board compatibility until the implementation supports its complete tensor and tokenizer contract.
 
 ## Tests
 
@@ -27,10 +29,11 @@ From the repository root run:
 
 ```sh
 python3 -m unittest discover -s tests -v
+python3 -m compileall -q piai
 ```
 
-The local engine tests mock `llama_cpp`. They verify PiAI's adapter wiring, not real model compatibility or Raspberry Pi performance. A hardware smoke test should install PiAI, import or download a real GGUF, switch Settings to local mode, load the model, send a short prompt and confirm a reply. Record the board model, RAM, OS/Python version and GGUF filename with any test report.
+Numerical unit tests are necessary but do not replace testing a real GGUF model on the target Raspberry Pi.
 
-## Installer note
+## Installer
 
-The Debian installer installs `llama-cpp-python` in PiAI's virtual environment. Native compilation varies by CPU, RAM, OS image and Python version. Do not change compiler flags or build dependencies without checking target hardware and documenting the reason.
+The Debian installer installs PiAI's own source tree into the user's application directory and creates a virtual environment for the application. It must not compile or install a third-party inference runtime.
