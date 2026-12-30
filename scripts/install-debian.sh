@@ -7,7 +7,7 @@ command -v "$PYTHON" >/dev/null 2>&1 || { echo "Python 3 is required."; exit 1; 
 if command -v apt-get >/dev/null 2>&1; then
   echo "Installing PiAI desktop prerequisites..."
   sudo apt-get update
-  sudo apt-get install -y python3-tk python3-venv
+  sudo apt-get install -y python3-tk python3-venv curl
 fi
 "$PYTHON" -c 'import tkinter' >/dev/null 2>&1 || { echo "Tkinter is missing; install python3-tk."; exit 1; }
 DEST="$HOME/.local/opt/piai"
@@ -64,5 +64,8 @@ command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database "$
 
 echo
 echo "PiAI desktop installation finished."
-echo "The chat interface is installed. Local GGUF inference needs a compatible prebuilt runtime; this installer does not compile one."
+echo "Checking for PiAI’s prebuilt local runtime..."
+if ! bash "$ROOT/scripts/install-piai-runtime.sh"; then
+  echo "The PiAI app is installed. The local runtime package is not published yet; online mode remains available."
+fi
 echo "Launch PiAI from the desktop menu or run: $BIN/piai"
