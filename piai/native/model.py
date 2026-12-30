@@ -95,6 +95,48 @@ def validate_decoder_tensors(config: DecoderConfig, tensor_names) -> None:
             )
 
 
+
+def validate_decoder_shapes(config: DecoderConfig, tensors) -> None:
+    """Validate GGUF tensor dimensions against the decoder configuration."""
+    def shape(name):
+        try:
+            return tuple(tensors[name]["shape"])
+        except KeyError as exc:
+            raise ModelError(f"GGUF is missing tensor: {name}.") from exc
+
+    width = config.embedding_length
+    head_width = config.head_dimension
+    kv_width = config.kv_heads * head_width
+    vocab = config.vocabulary_size
+    if vocab <= 0:
+        raise ModelError("GGUF tokenizer vocabulary is empty.")
+    expected = {
+        "token_embd.weight": (width, vocab),
+        "output_norm.weight": (width,),
+    }
+    if "output.weight" in tensors:
+        expected["output.weight"] = (width, vocab)
+    for layer in range(config.block_count):
+        p = f"blk.{layer}."
+        expected.update({
+            p + "attn_norm.weight": (width,),
+            p + "attn_q.weight": (width, width),
+            p + "attn_k.weight": (width, kv_width),
+            p + "attn_v.weight": (width, kv_width),
+            p + "attn_output.weight": (width, width),
+            p + "ffn_norm.weight": (width,),
+            p + "ffn_gate.weight": (width, config.feed_forward_length),
+            p + "ffn_up.weight": (width, config.feed_forward_length),
+            p + "ffn_down.weight": (config.feed_forward_length, width),
+        })
+    for name, wanted in expected.items():
+        actual = shape(name)
+        if actual != wanted:
+            raise ModelError(
+                f"GGUF tensor {name} has shape {actual}; expected {wanted}."
+            )
+
+
 def build_tokenizer(metadata) -> GGUFTokenizer:
     """Create PiAI's tokenizer and normalize tokenizer errors for model loading."""
     try:
