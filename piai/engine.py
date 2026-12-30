@@ -1,6 +1,11 @@
-"""PiAI inference adapters. Local inference runs in-process through llama-cpp-python."""
+"""PiAI inference adapters. Local GGUF inference uses llama.cpp behind PiAI's own UI."""
 from pathlib import Path
 import json
+import os
+import shutil
+import socket
+import subprocess
+import time
 import urllib.error
 import urllib.request
 from .gguf import validate_gguf
@@ -8,63 +13,121 @@ from .hardware import detect_hardware, runtime_plan
 
 
 class LocalEngine:
-    """Own one loaded GGUF model and release it explicitly when finished."""
+    """Manage a private localhost llama-server process for PiAI's chat UI."""
     def __init__(self, settings):
         self.settings = settings
-        self.model = None
+        self.process = None
         self.model_path = None
+        self.base_url = None
 
     def is_running(self):
-        return self.model is not None
+        return self.process is not None and self.process.poll() is None
+
+    def _server_binary(self):
+        candidates = [
+            os.environ.get("PIAI_LLAMA_SERVER", ""),
+            str(Path.home() / ".local/opt/piai/llama.cpp/build/bin/llama-server"),
+            str(Path.home() / ".local/bin/llama-server"),
+            "/usr/local/bin/llama-server",
+            "/usr/bin/llama-server",
+            shutil.which("llama-server") or "",
+        ]
+        for candidate in candidates:
+            if candidate and Path(candidate).is_file() and os.access(candidate, os.X_OK):
+                return candidate
+        raise RuntimeError(
+            "The llama.cpp server runtime is not installed. PiAI's chat interface is ready, "
+            "but local inference needs the llama-server executable. Install a build compatible "
+            "with this OS architecture; 32-bit ARMv7 and 64-bit ARM64 binaries are not interchangeable."
+        )
+
+    @staticmethod
+    def _free_port():
+        with socket.socket() as sock:
+            sock.bind(("127.0.0.1", 0))
+            return sock.getsockname()[1]
 
     def stop(self):
-        model, self.model = self.model, None
+        process, self.process = self.process, None
         self.model_path = None
-        if model is not None:
-            close = getattr(model, "close", None)
-            if callable(close):
-                close()
+        self.base_url = None
+        if process is not None and process.poll() is None:
+            process.terminate()
+            try:
+                process.wait(timeout=8)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait(timeout=3)
 
     def start(self, model_path):
-        """Validate, memory-check, then load a model with adaptive settings."""
+        """Start llama-server privately and wait until the model is ready."""
         model_path = Path(model_path).expanduser().resolve()
         if not model_path.is_file() or model_path.suffix.lower() != ".gguf":
             raise ValueError("Select a valid GGUF model.")
         validate_gguf(model_path)
-        if self.model is not None and self.model_path == model_path:
+        if self.is_running() and self.model_path == model_path:
             return
+        self.stop()
+        binary = self._server_binary()
         hardware = detect_hardware()
         model_size_mb = max(1, (model_path.stat().st_size + 999_999) // 1_000_000)
         plan = runtime_plan(hardware["ram_mb"], hardware["available_ram_mb"], model_size_mb, hardware["cpu_count"])
         if not plan["can_load"]:
             raise RuntimeError(plan["reason"])
-        self.stop()
+        port = self._free_port()
+        self.base_url = f"http://127.0.0.1:{port}"
+        command = [
+            binary, "--model", str(model_path), "--host", "127.0.0.1",
+            "--port", str(port), "--ctx-size", str(plan["n_ctx"]),
+            "--threads", str(plan["n_threads"]), "--batch-size", str(plan["n_batch"]),
+            "--no-webui",
+        ]
         try:
-            from llama_cpp import Llama
-        except ImportError as exc:
-            raise RuntimeError("Local GGUF inference is not installed on this Raspberry Pi. PiAI's installer no longer compiles it because that can freeze a Pi 3. Switch to Online AI in Settings, or install a compatible ARM runtime separately.") from exc
-        try:
-            model = Llama(
-                model_path=str(model_path), n_ctx=plan["n_ctx"],
-                n_threads=plan["n_threads"], n_batch=plan["n_batch"],
-                use_mmap=True, use_mlock=False, verbose=False,
+            self.process = subprocess.Popen(
+                command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                stderr=subprocess.PIPE, text=True,
             )
-        except Exception as exc:
-            raise RuntimeError(f"Could not load GGUF model: {exc}") from exc
-        self.model, self.model_path = model, model_path
+        except OSError as exc:
+            self.stop()
+            raise RuntimeError(f"Could not start llama.cpp: {exc}") from exc
+        deadline = time.monotonic() + 120
+        while time.monotonic() < deadline:
+            if self.process.poll() is not None:
+                details = ""
+                if self.process.stderr:
+                    details = self.process.stderr.read(2000).strip()
+                self.stop()
+                raise RuntimeError("llama.cpp exited while loading the model. " + details)
+            try:
+                req = urllib.request.Request(self.base_url + "/health")
+                with urllib.request.urlopen(req, timeout=2) as response:
+                    if response.status == 200:
+                        self.model_path = model_path
+                        return
+            except (urllib.error.URLError, TimeoutError, OSError):
+                time.sleep(0.5)
+        self.stop()
+        raise RuntimeError("llama.cpp did not become ready within 120 seconds. The model may be too large for available memory.")
 
     def chat(self, messages):
-        if self.model is None:
+        if not self.is_running() or not self.base_url:
             raise RuntimeError("Load a GGUF model before starting a local chat.")
+        body = json.dumps({
+            "messages": messages,
+            "temperature": max(0.0, float(self.settings.temperature)),
+            "max_tokens": max(1, int(self.settings.max_tokens)),
+            "stream": False,
+        }).encode("utf-8")
+        req = urllib.request.Request(
+            self.base_url + "/v1/chat/completions", data=body,
+            headers={"Content-Type": "application/json"},
+        )
         try:
-            result = self.model.create_chat_completion(
-                messages=messages,
-                temperature=max(0.0, float(self.settings.temperature)),
-                max_tokens=max(1, int(self.settings.max_tokens)),
-            )
-            return result["choices"][0]["message"]["content"].strip()
-        except Exception as exc:
-            raise RuntimeError(f"Local generation failed: {exc}") from exc
+            with urllib.request.urlopen(req, timeout=300) as response:
+                data = json.loads(response.read().decode("utf-8"))
+            return data["choices"][0]["message"]["content"].strip()
+        except (urllib.error.URLError, KeyError, IndexError, ValueError) as exc:
+            raise RuntimeError(f"Local llama.cpp generation failed: {exc}") from exc
 
 
 class OnlineEngine:
