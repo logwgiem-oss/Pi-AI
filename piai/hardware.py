@@ -20,10 +20,12 @@ def detect_hardware():
 def model_advice(ram_mb):
     if not ram_mb:
         return "RAM could not be detected. Choose a model that comfortably fits available memory."
-    if ram_mb < 1500:
-        return "This Pi has very limited RAM. The app can run, but local language-model inference is unlikely to be practical."
+    if ram_mb < 900:
+        return "This device has too little memory for PiAI's local starter model. Use online AI or a more capable Raspberry Pi."
+    if ram_mb < 1800:
+        return "Recommended: Qwen2.5 0.5B Instruct Q2_K_L. It is a small starter, but 1 GB boards may still run out of memory or be very slow."
     if ram_mb < 3500:
-        return "Start with a very small quantised model. Keep memory available for Raspberry Pi OS."
+        return "Recommended: Qwen2.5 0.5B Instruct Q2_K_L for a low-memory starting point. Larger models may be slow."
     if ram_mb < 7000:
-        return "Try a small quantised model first. Larger models may be slow or run out of memory."
-    return "Small-to-medium quantised models may work; actual speed depends on CPU, model and context size."
+        return "Recommended: start with Qwen2.5 0.5B Instruct Q2_K_L; a larger quantised model may also fit."
+    return "Recommended: start with a small quantised model; larger models may fit depending on context size and available memory."
