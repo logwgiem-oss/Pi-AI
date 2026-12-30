@@ -272,16 +272,6 @@ class PiAIWindow:
         self.btn(row,"Import",import_file).pack(side="left",padx=4)
         self.btn(row,"Folder",lambda:subprocess.Popen(["xdg-open",str(self.models.directory)])).pack(side="right")
 
-    def setup_engine(self):
-        if not messagebox.askyesno("Build local AI engine","This downloads llama.cpp source and compiles llama-server on this Raspberry Pi. It can take a long time and requires internet, storage, a C++ compiler and CMake. Continue?"):return
-        self.status.set("Building llama.cpp…")
-        def worker():
-            try:
-                binary=install_engine()
-                self.events.put(("engine_installed",str(binary)))
-            except Exception as e:self.events.put(("engine_error",str(e)))
-        threading.Thread(target=worker,daemon=True).start()
-
     def settings_dialog(self):
         w=tk.Toplevel(self.root);w.title("PiAI Settings")
         sw,sh=self.root.winfo_screenwidth(),self.root.winfo_screenheight()
