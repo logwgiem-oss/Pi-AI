@@ -3,18 +3,17 @@
 set -euo pipefail
 
 MACHINE="$(uname -m)"
-case "$MACHINE" in
-  aarch64|arm64) ASSET_PATTERN='^llama-.*-bin-ubuntu-arm64\.tar\.gz$' ;;
-  armv7l|armv6l)
-    echo "No compatible prebuilt ARMv7/32-bit ARM llama-server package is currently published in the upstream llama.cpp releases." >&2
-    echo "PiAI will remain installed and its online mode will work, but local inference cannot be installed on this 32-bit OS without a compatible prebuilt runtime." >&2
-    exit 2
-    ;;
-  *)
-    echo "Unsupported CPU architecture for this PiAI runtime installer: $MACHINE" >&2
-    exit 2
-    ;;
-esac
+BITS="$(getconf LONG_BIT 2>/dev/null || true)"
+if [[ "$BITS" == "64" && ( "$MACHINE" == "aarch64" || "$MACHINE" == "arm64" ) ]]; then
+  ASSET_PATTERN='^llama-.*-bin-ubuntu-arm64\\.tar\\.gz$'
+elif [[ "$BITS" == "32" && ( "$MACHINE" == "armv7l" || "$MACHINE" == "aarch64" || "$MACHINE" == "arm64" ) ]]; then
+  echo "No compatible prebuilt ARMv7/32-bit ARM llama-server package is currently published in the upstream llama.cpp releases." >&2
+  echo "PiAI will remain installed and its online mode will work, but local inference cannot be installed on this 32-bit OS without a compatible prebuilt runtime." >&2
+  exit 2
+else
+  echo "Unsupported CPU/userspace architecture for this PiAI runtime installer: machine=$MACHINE, userspace=${BITS:-unknown}-bit" >&2
+  exit 2
+fi
 
 for tool in curl python3 tar find; do
   command -v "$tool" >/dev/null 2>&1 || { echo "$tool is required." >&2; exit 1; }
