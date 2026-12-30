@@ -1,7 +1,5 @@
 <div align="center">
 
-<img src="assets/piai-icon.svg" alt="PiAI app logo" width="180">
-
 # PiAI
 ### A Raspberry Pi desktop AI assistant
 
