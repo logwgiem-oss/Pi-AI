@@ -95,6 +95,5 @@ class LocalEngine:
                 raise ValueError("Chat messages must have system, user, or assistant roles.")
             lines.append(message["role"].capitalize() + ": " + str(message.get("content", "")))
         lines.append("Assistant:")
-        return self.generate("
-".join(lines), max_new_tokens=96)
+        return self.generate("\n".join(lines), max_new_tokens=96)
 
