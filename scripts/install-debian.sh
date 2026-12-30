@@ -66,6 +66,6 @@ echo
 echo "PiAI desktop installation finished."
 echo "Checking for PiAI’s prebuilt local runtime..."
 if ! bash "$ROOT/scripts/install-piai-runtime.sh"; then
-  echo "The PiAI app is installed. The local runtime package is not published yet; online mode remains available."
+  echo "The PiAI app is installed. A compatible local runtime was not installed; online mode remains available."
 fi
 echo "Launch PiAI from the desktop menu or run: $BIN/piai"
