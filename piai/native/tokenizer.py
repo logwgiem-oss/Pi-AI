@@ -169,28 +169,30 @@ class GGUFTokenizer:
             raise TypeError("Tokenizer input must be text.")
         ids: list[int] = []
         model = str(self.model).lower()
-        if model in ("llama", "unigram", "sentencepiece"):
-            ids = self._unigram(text)
-        else:
-            cursor = 0
-            while cursor < len(text):
-                match = None
-                for special, token_id in self._specials:
-                    if text.startswith(special, cursor):
-                        match = (special, token_id)
-                        break
-                if match:
-                    ids.append(match[1])
-                    cursor += len(match[0])
-                    continue
-                next_special = min(
-                    (text.find(s, cursor) for s, _ in self._specials if text.find(s, cursor) >= 0),
-                    default=len(text),
-                )
-                segment = text[cursor:next_special]
-                if segment:
-                    ids.extend(self._bpe(segment))
-                cursor = next_special
+        unigram = model in ("llama", "unigram", "sentencepiece")
+        cursor = 0
+        while cursor < len(text):
+            # GGUF special-token spellings may occur inside a prompt template.
+            # Match them before normal text tokenization for both BPE and
+            # SentencePiece models, otherwise chat markers become unknown text.
+            match = next(
+                ((special, token_id) for special, token_id in self._specials
+                 if text.startswith(special, cursor)),
+                None,
+            )
+            if match:
+                ids.append(match[1])
+                cursor += len(match[0])
+                continue
+            next_special = min(
+                (position for special, _ in self._specials
+                 if (position := text.find(special, cursor)) >= 0),
+                default=len(text),
+            )
+            segment = text[cursor:next_special]
+            if segment:
+                ids.extend(self._unigram(segment) if unigram else self._bpe(segment))
+            cursor = next_special
         if add_special_tokens and self.add_bos and self.bos_id is not None:
             ids.insert(0, self.bos_id)
         if add_special_tokens and self.add_eos and self.eos_id is not None:
