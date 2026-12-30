@@ -3,6 +3,11 @@ name: Build Raspberry Pi engines
 on:
   workflow_dispatch:
   push:
+    branches: [main]
+    paths:
+      - ".github/workflows/build-arm-engine.yml"
+      - "scripts/install-debian.sh"
+      - "piai/engine.py"
     tags:
       - "piai-engine-v*"
 
@@ -22,15 +27,15 @@ jobs:
           - arch: aarch64
             platform: linux/arm64
     steps:
-      - name: Build static llama-server under ARM emulation
+      - name: Build llama.cpp under ARM emulation
         uses: uraimo/run-on-arch-action@v2
         with:
           arch: ${{ matrix.arch }}
-          distro: ubuntu20.04
+          distro: ubuntu22.04
           githubToken: ${{ github.token }}
           install: |
             apt-get update
-            apt-get install -y build-essential cmake git libcurl4-openssl-dev
+            apt-get install -y build-essential cmake git
           run: |
             set -eux
             git clone --depth 1 --branch b5046 https://github.com/ggml-org/llama.cpp.git
@@ -55,7 +60,7 @@ jobs:
           path: piai-engine-linux-${{ matrix.arch }}.tar.gz
 
   release:
-    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
     needs: build
     runs-on: ubuntu-24.04
     steps:
@@ -66,6 +71,6 @@ jobs:
       - name: Publish architecture-specific engine assets
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.event_name == 'workflow_dispatch' && format('engine-build-{0}', github.run_number) || github.ref_name }}
+          tag_name: ${{ github.event_name == 'workflow_dispatch' && format('engine-build-{0}', github.run_number) || (startsWith(github.ref, 'refs/tags/') && github.ref_name || format('engine-build-{0}', github.run_number)) }}
           name: PiAI native engines ${{ github.run_number }}
           files: piai-engine-linux-*.tar.gz
