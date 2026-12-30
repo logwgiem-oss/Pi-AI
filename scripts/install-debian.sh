@@ -27,6 +27,11 @@ DESKTOP_DIR="$(xdg-user-dir DESKTOP 2>/dev/null || true)"
 if [[ -z "$DESKTOP_DIR" ]]; then DESKTOP_DIR="$HOME/Desktop"; fi
 mkdir -p "$DEST/piai" "$DEST/assets" "$BIN" "$APPS" "$ICON_DIR" "$DESKTOP_DIR"
 cp "$ROOT"/piai/*.py "$DEST/piai/"
+if [[ -d "$ROOT/bin" ]]; then
+  mkdir -p "$DEST/bin"
+  cp -a "$ROOT"/bin/. "$DEST/bin/"
+  chmod 0755 "$DEST"/bin/* 2>/dev/null || true
+fi
 
 ICON_NAME="applications-science"
 if [[ -f "$ROOT/assets/piai-icon.jpg" ]]; then
