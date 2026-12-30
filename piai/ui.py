@@ -229,10 +229,20 @@ class PiAIWindow:
                     self.busy=False; self.send_button.configure(state="normal",text="Send ↗")
                 elif kind=="status":self.status.set(value)
                 elif kind=="error":
+                    if getattr(self,"download_window",None) and self.download_window.winfo_exists():
+                        self.download_window.destroy()
                     self.status.set("Engine needs attention"); messagebox.showerror("PiAI",value)
                     self.busy=False; self.send_button.configure(state="normal",text="Send ↗")
-                elif kind=="download":self.status.set(value)
+                elif kind=="download":
+                    done,total=value
+                    self.status.set(f"Downloading model: {done/1e6:.0f} MB")
+                    if getattr(self,"download_label",None) and self.download_label.winfo_exists():
+                        self.download_label.configure(text=(f"Downloaded {done/1e6:.0f} of {total/1e6:.0f} MB" if total else f"Downloaded {done/1e6:.0f} MB"))
+                        if total:
+                            self.download_bar.configure(value=min(100,done*100/total))
                 elif kind=="downloaded":
+                    if getattr(self,"download_window",None) and self.download_window.winfo_exists():
+                        self.download_window.destroy()
                     self.refresh_models()
                     self.selected_model.set(Path(value).name)
                     self.status.set("Downloaded · select Load model to start")
@@ -249,15 +259,27 @@ class PiAIWindow:
             self.status.set("Recommended model is already downloaded")
             messagebox.showinfo("PiAI","The recommended model is already downloaded on this Pi.")
             return
+        if getattr(self,"download_window",None) and self.download_window.winfo_exists():
+            self.download_window.lift()
+            return
         if not messagebox.askyesno("Download recommended model",
             "Download Qwen2.5 0.5B Instruct (about 339 MB) onto this Raspberry Pi? "
-            "An internet connection and enough free storage are required. "
-            "It will be available for local use after downloading.", parent=self.root):
+            "An internet connection and enough free storage are required.", parent=self.root):
             return
+        win=tk.Toplevel(self.root)
+        self.download_window=win
+        win.title("Downloading PiAI model")
+        win.configure(bg=BG)
+        win.geometry("320x130")
+        win.transient(self.root)
+        self.download_label=tk.Label(win,text="Connecting to model host…",bg=BG,fg=FG)
+        self.download_label.pack(fill="x",padx=14,pady=(18,8))
+        self.download_bar=ttk.Progressbar(win,maximum=100,mode="determinate")
+        self.download_bar.pack(fill="x",padx=14,pady=8)
+        self.lbl(win,"Keep PiAI open while the model downloads.",bg=BG,fg=MUTED).pack(padx=10,pady=4)
         self.status.set("Downloading recommended model…")
         def progress(done,total):
-            total_text=f" / {total/1e6:.0f} MB" if total else ""
-            self.events.put(("download",f"Downloading model: {done/1e6:.0f} MB{total_text}"))
+            self.events.put(("download",(done,total)))
         def worker():
             try:
                 path=self.models.download_starter(progress)
