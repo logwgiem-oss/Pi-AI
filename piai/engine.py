@@ -4,6 +4,7 @@ The application intentionally has no external inference-server adapter.
 """
 from pathlib import Path
 from .native.tensor_store import TensorStore
+from .native.model import build_tokenizer, load_decoder_config, validate_decoder_tensors
 
 
 class LocalEngine:
@@ -16,6 +17,10 @@ class LocalEngine:
         self.settings = settings
         self.store = None
         self.model_path = None
+        self.config = None
+        self.tokenizer = None
+        self.config = None
+        self.tokenizer = None
 
     def is_running(self):
         return self.store is not None
@@ -34,8 +39,17 @@ class LocalEngine:
             return
         self.stop()
         store = TensorStore(path)
+        try:
+            config = load_decoder_config(store.metadata)
+            tokenizer = build_tokenizer(store.metadata)
+            validate_decoder_tensors(config, store.names())
+        except Exception:
+            store.close()
+            raise
         self.store = store
         self.model_path = path
+        self.config = config
+        self.tokenizer = tokenizer
 
     def chat(self, messages):
         if self.store is None:
