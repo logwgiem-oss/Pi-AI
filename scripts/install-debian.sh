@@ -29,7 +29,10 @@ mkdir -p "$DEST/piai" "$DEST/assets" "$BIN" "$APPS" "$ICON_DIR" "$DESKTOP_DIR"
 cp "$ROOT"/piai/*.py "$DEST/piai/"
 
 ICON_NAME="applications-science"
-if [[ -f "$ROOT/assets/piai.svg" ]]; then
+if [[ -f "$ROOT/assets/piai-icon.jpg" ]]; then
+  install -m 0644 "$ROOT/assets/piai-icon.jpg" "$DEST/assets/piai-icon.jpg"
+  ICON_NAME="$DEST/assets/piai-icon.jpg"
+elif [[ -f "$ROOT/assets/piai.svg" ]]; then
   install -m 0644 "$ROOT/assets/piai.svg" "$ICON_DIR/piai.svg"
   install -m 0644 "$ROOT/assets/piai.svg" "$DEST/assets/piai.svg"
   ICON_NAME="piai"
