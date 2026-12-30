@@ -22,7 +22,7 @@ class LocalEngine:
         value = self.settings.server_path
         found = shutil.which(value) if "/" not in value else (value if Path(value).is_file() else None)
         if not found:
-            raise RuntimeError("llama-server is not installed or its path is incorrect. Use Setup Engine in PiAI or set its path in Settings.")
+            raise RuntimeError("PiAI could not prepare its local runtime. Check internet access, free storage and power, then try loading the model again.")
         return found
 
     def is_running(self):
