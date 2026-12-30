@@ -1,31 +1,72 @@
-"""Detects basic Raspberry Pi/host memory information for model guidance."""
-
+"""Hardware and memory-aware runtime planning for Raspberry Pi and Linux hosts."""
+import os
 import platform
 from pathlib import Path
 
 
-def detect_hardware():
+def _meminfo():
+    values = {}
     try:
-        model = Path("/proc/device-tree/model").read_bytes().decode(errors="replace").replace("\\0", "").strip()
+        for line in Path("/proc/meminfo").read_text().splitlines():
+            key, _, rest = line.partition(":")
+            if key in {"MemTotal", "MemAvailable"}:
+                values[key] = int(rest.strip().split()[0]) // 1024
+    except (OSError, ValueError, IndexError):
+        pass
+    return values
+
+
+def detect_hardware():
+    """Return best-effort device, architecture, and RAM information."""
+    try:
+        model = Path("/proc/device-tree/model").read_bytes().decode(errors="replace").replace("\\x00", "").strip()
     except OSError:
         model = platform.machine()
-    try:
-        line = next(x for x in Path("/proc/meminfo").read_text().splitlines() if x.startswith("MemTotal:"))
-        ram_mb = int(line.split()[1]) // 1024
-    except (OSError, StopIteration, ValueError):
-        ram_mb = 0
-    return {"model": model or "Unknown device", "ram_mb": ram_mb, "architecture": platform.machine(), "bits": platform.architecture()[0]}
+    memory = _meminfo()
+    return {
+        "model": model or "Unknown device",
+        "ram_mb": memory.get("MemTotal", 0),
+        "available_ram_mb": memory.get("MemAvailable", 0),
+        "architecture": platform.machine(),
+        "bits": platform.architecture()[0],
+        "cpu_count": os.cpu_count() or 1,
+    }
+
+
+def runtime_plan(ram_mb, available_mb, model_size_mb, cpu_count=1):
+    """Choose conservative local inference settings or explain why not to load."""
+    if available_mb <= 0:
+        available_mb = ram_mb
+    if available_mb <= 0:
+        return {"can_load": False, "reason": "Available memory could not be detected. Use online AI or check system memory."}
+    # Reserve memory for the OS, desktop, Python, and native runtime overhead.
+    required_mb = max(700, int(model_size_mb * 1.6) + 350)
+    if available_mb < required_mb:
+        return {"can_load": False, "reason": f"Not enough currently available memory for a cautious load (about {required_mb} MB suggested; {available_mb} MB available). Close other applications or use online AI/a smaller model."}
+    if available_mb < 1400:
+        n_ctx = 256
+    elif available_mb < 2400:
+        n_ctx = 512
+    else:
+        n_ctx = 1024
+    return {
+        "can_load": True,
+        "n_ctx": n_ctx,
+        "n_threads": max(1, min(4, int(cpu_count or 1))),
+        "n_batch": 16 if available_mb < 1800 else 32,
+        "reason": f"Conservative local settings selected using {available_mb} MB currently available RAM.",
+    }
 
 
 def model_advice(ram_mb):
     if not ram_mb:
         return "RAM could not be detected. Choose a model that comfortably fits available memory."
     if ram_mb < 900:
-        return "This device has too little memory for PiAI's local starter model. Use online AI or a more capable Raspberry Pi."
+        return "This device has very limited RAM for local inference. Use online AI or a more capable Raspberry Pi."
     if ram_mb < 1800:
-        return "Recommended: Qwen2.5 0.5B Instruct Q2_K_L. It is a small starter, but 1 GB boards may still run out of memory or be very slow."
+        return "Recommended: Qwen2.5 0.5B Instruct Q2_K_L. 1 GB boards may still run out of memory or be very slow."
     if ram_mb < 3500:
-        return "Recommended: Qwen2.5 0.5B Instruct Q2_K_L for a low-memory starting point. Larger models may be slow."
+        return "Recommended: Qwen2.5 0.5B Instruct Q2_K_L as a low-memory starting point. Larger models may be slow."
     if ram_mb < 7000:
-        return "Recommended: start with Qwen2.5 0.5B Instruct Q2_K_L; a larger quantised model may also fit."
-    return "Recommended: start with a small quantised model; larger models may fit depending on context size and available memory."
+        return "Start with Qwen2.5 0.5B Instruct Q2_K_L; a larger quantised model may fit depending on available memory."
+    return "Start with a small quantised model; larger models may fit depending on context size and available memory."

@@ -4,14 +4,11 @@ import json
 import urllib.error
 import urllib.request
 from .gguf import validate_gguf
+from .hardware import detect_hardware, runtime_plan
 
 
 class LocalEngine:
-    """Own one loaded GGUF model; import the native runtime only when needed.
-
-    Lazy loading keeps online mode usable when the optional native dependency
-    is absent, and avoids importing the inference runtime during UI startup.
-    """
+    """Own one loaded GGUF model and release it explicitly when finished."""
     def __init__(self, settings):
         self.settings = settings
         self.model = None
@@ -29,47 +26,34 @@ class LocalEngine:
                 close()
 
     def start(self, model_path):
-        """Validate and load a GGUF, replacing any previously loaded model.
-
-        The context and thread defaults are conservative starting points for
-        small boards; change them only after measuring real-device memory use.
-        """
+        """Validate, memory-check, then load a model with adaptive settings."""
         model_path = Path(model_path).expanduser().resolve()
         if not model_path.is_file() or model_path.suffix.lower() != ".gguf":
             raise ValueError("Select a valid GGUF model.")
         validate_gguf(model_path)
         if self.model is not None and self.model_path == model_path:
             return
+        hardware = detect_hardware()
+        model_size_mb = max(1, (model_path.stat().st_size + 999_999) // 1_000_000)
+        plan = runtime_plan(hardware["ram_mb"], hardware["available_ram_mb"], model_size_mb, hardware["cpu_count"])
+        if not plan["can_load"]:
+            raise RuntimeError(plan["reason"])
         self.stop()
         try:
             from llama_cpp import Llama
         except ImportError as exc:
-            raise RuntimeError(
-                "PiAI's local inference component is not installed. Run the PiAI installer again."
-            ) from exc
-        # Conservative defaults for low-memory Raspberry Pi boards.
-        import os
-        ram_mb = 0
-        try:
-            for line in Path("/proc/meminfo").read_text().splitlines():
-                if line.startswith("MemTotal:"):
-                    ram_mb = int(line.split()[1]) // 1024
-                    break
-        except (OSError, ValueError):
-            pass
-        n_ctx = 512 if ram_mb and ram_mb < 1800 else 1024
-        n_threads = max(1, min(4, os.cpu_count() or 1))
+            raise RuntimeError("PiAI's local inference component is not installed. Run the PiAI installer again.") from exc
         try:
             model = Llama(
-                model_path=str(model_path), n_ctx=n_ctx, n_threads=n_threads,
-                n_batch=32, use_mmap=True, use_mlock=False, verbose=False,
+                model_path=str(model_path), n_ctx=plan["n_ctx"],
+                n_threads=plan["n_threads"], n_batch=plan["n_batch"],
+                use_mmap=True, use_mlock=False, verbose=False,
             )
         except Exception as exc:
             raise RuntimeError(f"Could not load GGUF model: {exc}") from exc
         self.model, self.model_path = model, model_path
 
     def chat(self, messages):
-        """Generate one reply from OpenAI-style role/content message dictionaries."""
         if self.model is None:
             raise RuntimeError("Load a GGUF model before starting a local chat.")
         try:
@@ -110,10 +94,7 @@ class OnlineEngine:
             "max_tokens": self.settings.max_tokens,
             "stream": False,
         }).encode("utf-8")
-        req = urllib.request.Request(
-            self.URL, data=body,
-            headers={"Content-Type": "application/json", "User-Agent": "PiAI/0.4"},
-        )
+        req = urllib.request.Request(self.URL, data=body, headers={"Content-Type": "application/json", "User-Agent": "PiAI/0.4"})
         try:
             with urllib.request.urlopen(req, timeout=120) as response:
                 data = json.loads(response.read().decode("utf-8"))
