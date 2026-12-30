@@ -276,11 +276,27 @@ class PiAIWindow:
             self.settings.save();self.online_engine.settings=self.settings
             self.status.set("Free online AI selected" if self.settings.online_mode else "Local AI selected")
             w.destroy()
+        runtime=tk.Frame(w,bg=BG); runtime.pack(fill="x",padx=12,pady=4)
+        self.lbl(runtime,"Local llama-server path",bg=BG,fg=MUTED).pack(anchor="w")
+        runtime_path=tk.StringVar(value=self.settings.server_path)
+        entry=tk.Entry(runtime,textvariable=runtime_path,bg=PANEL2,fg=FG,insertbackground=FG,relief="flat")
+        entry.pack(side="left",fill="x",expand=True,pady=4)
+        def browse_runtime():
+            path=filedialog.askopenfilename(parent=w,title="Choose prebuilt llama-server")
+            if path: runtime_path.set(path)
+        self.btn(runtime,"Browse",browse_runtime).pack(side="right",padx=(5,0))
+        def save():
+            self.settings.online_mode=online.get()
+            self.settings.online_model="kilo-auto/free"
+            self.settings.server_path=runtime_path.get().strip() or "llama-server"
+            self.settings.save();self.online_engine.settings=self.settings;self.engine.settings=self.settings
+            self.status.set("Free online AI selected" if self.settings.online_mode else "Local AI selected")
+            w.destroy()
         self.btn(w,"Save settings",save,True).pack(anchor="e",padx=12,pady=10)
 
     def about(self):
         hw=detect_hardware()
-        messagebox.showinfo("About PiAI",f"PiAI 0.3.0\nLocal-first AI desktop assistant\n\n{hw['model']}\n{hw['ram_mb']} MB RAM · {hw['architecture']}\n\nInference powered by llama.cpp.")
+        messagebox.showinfo("About PiAI",f"PiAI 0.3.0\nLocal-first AI desktop assistant\n\n{hw['model']}\n{hw['ram_mb']} MB RAM · {hw['architecture']}\n\nLocal GGUF inference requires a separately supplied llama-server runtime. PiAI does not download or build it.")
 
     def close(self):
         self.engine.stop();self.store.close();self.root.destroy()
