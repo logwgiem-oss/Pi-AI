@@ -8,6 +8,7 @@ import time
 import urllib.request
 import urllib.error
 from pathlib import Path
+from .gguf import validate_gguf
 
 
 class LocalEngine:
@@ -45,6 +46,7 @@ class LocalEngine:
         model_path = Path(model_path).expanduser().resolve()
         if not model_path.is_file() or model_path.suffix.lower() != ".gguf":
             raise ValueError("Select a valid GGUF model.")
+        validate_gguf(model_path)
         with self.lock:
             if self.is_running() and self.model == model_path:
                 return
