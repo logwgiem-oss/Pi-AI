@@ -7,8 +7,29 @@ from .paths import MODEL_DIR, ensure_directories
 from .gguf import validate_gguf
 
 
-STARTER_MODEL_URL = "https://huggingface.co/bartowski/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/Qwen2.5-0.5B-Instruct-Q2_K_L.gguf"
-STARTER_MODEL_NAME = "Qwen2.5-0.5B-Instruct-Q2_K_L.gguf"
+PI3_MODEL_URL = "https://huggingface.co/lmstudio-community/SmolLM2-135M-Instruct-GGUF/resolve/main/SmolLM2-135M-Instruct-Q4_K_M.gguf"
+PI3_MODEL_NAME = "SmolLM2-135M-Instruct-Q4_K_M.gguf"
+STANDARD_MODEL_URL = "https://huggingface.co/bartowski/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/Qwen2.5-0.5B-Instruct-Q2_K_L.gguf"
+STANDARD_MODEL_NAME = "Qwen2.5-0.5B-Instruct-Q2_K_L.gguf"
+
+
+def recommended_model(ram_mb):
+    """Choose a starter model based on detected physical RAM."""
+    if ram_mb and ram_mb < 1800:
+        return {
+            "name": PI3_MODEL_NAME,
+            "url": PI3_MODEL_URL,
+            "label": "SmolLM2 135M Instruct Q4_K_M",
+            "size_mb": 105,
+            "reason": "Tiny 135M model for 1 GB Raspberry Pi boards; answers are less capable, but memory demand is much lower.",
+        }
+    return {
+        "name": STANDARD_MODEL_NAME,
+        "url": STANDARD_MODEL_URL,
+        "label": "Qwen2.5 0.5B Instruct Q2_K_L",
+        "size_mb": 339,
+        "reason": "Small 0.5B starter model for devices with more memory.",
+    }
 
 
 class ModelManager:
@@ -18,9 +39,11 @@ class ModelManager:
         self.directory = MODEL_DIR
         self._download_lock = threading.Lock()
 
-    def download_starter(self, progress=None):
-        """Download the small Qwen 0.5B Q2_K starter model from its publisher."""
-        return self.download(STARTER_MODEL_URL, progress=progress)
+    def download_starter(self, progress=None, ram_mb=None):
+        """Download the hardware-matched starter model."""
+        from .models import recommended_model
+        choice = recommended_model(ram_mb)
+        return self.download(choice["url"], progress=progress)
 
     def list_models(self):
         return sorted(self.directory.glob("*.gguf"), key=lambda path: path.name.lower())
