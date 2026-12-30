@@ -5,7 +5,7 @@ set -euo pipefail
 MACHINE="$(uname -m)"
 BITS="$(getconf LONG_BIT 2>/dev/null || true)"
 if [[ "$BITS" == "64" && ( "$MACHINE" == "aarch64" || "$MACHINE" == "arm64" ) ]]; then
-  ASSET_PATTERN='^llama-.*-bin-ubuntu-arm64\\.tar\\.gz$'
+  ASSET_PATTERN='^llama-.*-bin-ubuntu-arm64\.tar\.gz$'
 elif [[ "$BITS" == "32" && ( "$MACHINE" == "armv7l" || "$MACHINE" == "aarch64" || "$MACHINE" == "arm64" ) ]]; then
   echo "No compatible prebuilt ARMv7/32-bit ARM llama-server package is currently published in the upstream llama.cpp releases." >&2
   echo "PiAI will remain installed and its online mode will work, but local inference cannot be installed on this 32-bit OS without a compatible prebuilt runtime." >&2
@@ -15,7 +15,7 @@ else
   exit 2
 fi
 
-for tool in curl python3 tar find; do
+for tool in curl python3 tar find getconf; do
   command -v "$tool" >/dev/null 2>&1 || { echo "$tool is required." >&2; exit 1; }
 done
 
