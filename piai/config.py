@@ -7,11 +7,6 @@ from .paths import CONFIG_FILE, ensure_directories
 
 @dataclass
 class Settings:
-    server_path: str = "llama-server"
-    host: str = "127.0.0.1"
-    port: int = 8089
-    context_size: int = 2048
-    threads: int = 0
     temperature: float = 0.7
     max_tokens: int = 700
     online_mode: bool = True
