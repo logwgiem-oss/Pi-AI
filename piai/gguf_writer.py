@@ -172,12 +172,12 @@ def write_gguf(path, metadata: Mapping, tensors: Mapping, *, version: int = 3) -
         ) as stream:
             temp_name = stream.name
             stream.write(header_and_directory)
-            stream.write(b"\\0" * (data_start - len(header_and_directory)))
+            stream.write(bytes(data_start - len(header_and_directory)))
             cursor = 0
             for offset, raw in payloads:
                 if offset < cursor:
                     raise GGUFError("Internal tensor offset ordering error.")
-                stream.write(b"\\0" * (offset - cursor))
+                stream.write(bytes(offset - cursor))
                 stream.write(raw)
                 cursor = offset + len(raw)
             stream.flush()
