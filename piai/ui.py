@@ -292,7 +292,7 @@ class PiAIWindow:
             self.settings.save();self.online_engine.settings=self.settings;self.engine.settings=self.settings
             self.status.set("Free online AI selected" if self.settings.online_mode else "Local AI selected")
             w.destroy()
-        self.btn(w,"Save settings",save,True).pack(anchor="e",padx=12,pady=10)
+
 
     def about(self):
         hw=detect_hardware()
