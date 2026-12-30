@@ -60,7 +60,13 @@ class _Reader:
                 raise GGUFError("GGUF metadata array is unreasonably large.")
             # Skip large non-token arrays without allocating a huge Python list.
             if not keep_array and subtype in _FIXED:
-                self.stream.seek(_FIXED[subtype][1] * count, 1)
+                byte_count = _FIXED[subtype][1] * count
+                current = self.stream.tell()
+                self.stream.seek(0, 2)
+                end = self.stream.tell()
+                if byte_count > end - current:
+                    raise GGUFError("GGUF metadata array extends beyond the file.")
+                self.stream.seek(current + byte_count)
                 return None
             if not keep_array and subtype == _STRING:
                 for _ in range(count):
@@ -109,6 +115,8 @@ def read_metadata(path, include_tokenizer=True):
                     key.startswith("tokenizer.") or key in (
                         "general.architecture", "general.name",
                         "general.alignment", "general.file_type"))
+                if key in metadata:
+                    raise GGUFError(f"Duplicate GGUF metadata key: {key}.")
                 metadata[key] = reader.value(kind, keep_array=keep)
     except OSError as exc:
         raise GGUFError(f"Cannot read model metadata: {exc}") from exc
@@ -137,6 +145,10 @@ def read_tensor_directory(path):
                 shape = [reader.number("<Q") for _ in range(dimensions)]
                 tensor_type = reader.number("<I")
                 offset = reader.number("<Q")
+                if not name or any(item["name"] == name for item in tensors):
+                    raise GGUFError(f"GGUF tensor name is empty or duplicated: {name!r}.")
+                if not shape or any(dimension == 0 for dimension in shape):
+                    raise GGUFError(f"GGUF tensor {name!r} has an invalid shape.")
                 tensors.append({"name": name, "shape": shape,
                                 "type": tensor_type, "offset": offset})
             alignment = int(read_metadata(path, False).get("general.alignment", 32))
@@ -145,8 +157,31 @@ def read_tensor_directory(path):
             data_start = (stream.tell() + alignment - 1) // alignment * alignment
     except OSError as exc:
         raise GGUFError(f"Cannot read tensor directory: {exc}") from exc
-    for tensor in tensors:
-        tensor["file_offset"] = data_start + tensor["offset"]
+    previous_end = data_start
+    layouts = {0: (1, 4), 1: (1, 2), 2: (32, 18), 3: (32, 20),
+               6: (32, 22), 7: (32, 24), 8: (32, 34), 12: (256, 144)}
+    file_size = path.stat().st_size
+    for tensor in sorted(tensors, key=lambda item: item["offset"]):
+        if tensor["offset"] % alignment:
+            raise GGUFError(f"Tensor {tensor['name']!r} is not aligned to {alignment} bytes.")
+        absolute = data_start + tensor["offset"]
+        if absolute < data_start or absolute > file_size or absolute < previous_end:
+            raise GGUFError(f"Tensor {tensor['name']!r} points outside the file or overlaps another tensor.")
+        tensor["file_offset"] = absolute
+        layout = layouts.get(tensor["type"])
+        if layout:
+            elements = 1
+            for dimension in tensor["shape"]:
+                elements *= dimension
+            block, block_bytes = layout
+            if elements % block:
+                raise GGUFError(f"Tensor {tensor['name']!r} has an invalid element count.")
+            payload_size = elements // block * block_bytes
+            if payload_size > file_size - absolute:
+                raise GGUFError(f"Tensor {tensor['name']!r} payload is truncated.")
+            previous_end = absolute + payload_size
+        else:
+            previous_end = absolute
     return tensors
 
 
