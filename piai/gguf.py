@@ -1,4 +1,8 @@
-"""GGUF model file validation and metadata reading."""
+"""Pure-Python GGUF v2/v3 metadata and tensor-directory reader.
+
+This module deliberately reads metadata and tensor descriptors only; tensor payloads
+stay on disk so inspecting a multi-gigabyte model does not load it into RAM.
+"""
 from pathlib import Path
 import struct
 
@@ -7,29 +11,139 @@ class GGUFError(ValueError):
     pass
 
 
+# GGUF metadata value types
+_UINT8, _INT8, _UINT16, _INT16, _UINT32, _INT32 = range(6)
+_FLOAT32, _BOOL, _STRING, _ARRAY, _UINT64, _INT64, _FLOAT64 = range(6, 13)
+_FIXED = {
+    _UINT8: ("<B", 1), _INT8: ("<b", 1),
+    _UINT16: ("<H", 2), _INT16: ("<h", 2),
+    _UINT32: ("<I", 4), _INT32: ("<i", 4),
+    _FLOAT32: ("<f", 4), _BOOL: ("<?", 1),
+    _UINT64: ("<Q", 8), _INT64: ("<q", 8),
+    _FLOAT64: ("<d", 8),
+}
+
+
+class _Reader:
+    def __init__(self, stream):
+        self.stream = stream
+
+    def read(self, count):
+        data = self.stream.read(count)
+        if len(data) != count:
+            raise GGUFError("GGUF file is truncated.")
+        return data
+
+    def number(self, fmt):
+        return struct.unpack(fmt, self.read(struct.calcsize(fmt)))[0]
+
+    def string(self):
+        length = self.number("<Q")
+        if length > 64 * 1024 * 1024:
+            raise GGUFError("GGUF string is unreasonably large.")
+        try:
+            return self.read(length).decode("utf-8")
+        except UnicodeDecodeError as exc:
+            raise GGUFError("GGUF contains invalid UTF-8 metadata.") from exc
+
+    def value(self, kind, keep_array=True):
+        if kind in _FIXED:
+            fmt, _ = _FIXED[kind]
+            return self.number(fmt)
+        if kind == _STRING:
+            return self.string()
+        if kind == _ARRAY:
+            subtype = self.number("<I")
+            count = self.number("<Q")
+            if count > 20_000_000:
+                raise GGUFError("GGUF metadata array is unreasonably large.")
+            # Skip large non-token arrays without allocating a huge Python list.
+            if not keep_array and subtype in _FIXED:
+                self.stream.seek(_FIXED[subtype][1] * count, 1)
+                return None
+            if not keep_array and subtype == _STRING:
+                for _ in range(count):
+                    self.string()
+                return None
+            return [self.value(subtype) for _ in range(count)]
+        raise GGUFError(f"Unsupported GGUF metadata type: {kind}.")
+
+
 def read_header(path):
-    """Read the fixed GGUF header without loading the model into RAM."""
     path = Path(path)
     try:
         size = path.stat().st_size
         with path.open("rb") as stream:
-            magic = stream.read(4)
-            if magic != b"GGUF":
+            reader = _Reader(stream)
+            if reader.read(4) != b"GGUF":
                 raise GGUFError("This file is not a GGUF model (missing GGUF header).")
-            raw = stream.read(20)
-            if len(raw) != 12:
-                raise GGUFError("GGUF file is incomplete: header is truncated.")
-            version, tensors, metadata = struct.unpack("<IQQ", raw)
+            version = reader.number("<I")
+            tensors = reader.number("<Q")
+            metadata = reader.number("<Q")
     except OSError as exc:
         raise GGUFError(f"Cannot read model file: {exc}") from exc
     if version not in (2, 3):
         raise GGUFError(f"Unsupported GGUF version: {version}.")
-    if tensors == 0 or metadata == 0:
+    if tensors == 0 or metadata == 0 or size < 24:
         raise GGUFError("GGUF header is invalid or incomplete.")
-    if size < 28:
-        raise GGUFError("GGUF file is too small to contain a model.")
     return {"version": version, "tensor_count": tensors,
             "metadata_count": metadata, "size_bytes": size}
+
+
+def read_metadata(path, include_tokenizer=True):
+    """Read GGUF metadata; optionally retain tokenizer arrays for inspection."""
+    path = Path(path)
+    header = read_header(path)
+    metadata = {}
+    try:
+        with path.open("rb") as stream:
+            reader = _Reader(stream)
+            reader.read(4 + 4 + 8 + 8)
+            for _ in range(header["metadata_count"]):
+                key = reader.string()
+                kind = reader.number("<I")
+                keep = include_tokenizer and (
+                    key.startswith("tokenizer.") or key in (
+                        "general.architecture", "general.name",
+                        "general.alignment", "general.file_type"))
+                metadata[key] = reader.value(kind, keep_array=keep)
+    except OSError as exc:
+        raise GGUFError(f"Cannot read model metadata: {exc}") from exc
+    return metadata
+
+
+def read_tensor_directory(path):
+    """Return tensor names, shapes, types and relative data offsets."""
+    path = Path(path)
+    header = read_header(path)
+    tensors = []
+    try:
+        with path.open("rb") as stream:
+            reader = _Reader(stream)
+            reader.read(24)
+            for _ in range(header["metadata_count"]):
+                reader.string()
+                kind = reader.number("<I")
+                reader.value(kind, keep_array=False)
+            for _ in range(header["tensor_count"]):
+                name = reader.string()
+                dimensions = reader.number("<I")
+                if dimensions > 8:
+                    raise GGUFError("Tensor has an invalid dimension count.")
+                shape = [reader.number("<Q") for _ in range(dimensions)]
+                tensor_type = reader.number("<I")
+                offset = reader.number("<Q")
+                tensors.append({"name": name, "shape": shape,
+                                "type": tensor_type, "offset": offset})
+            alignment = int(read_metadata(path, False).get("general.alignment", 32))
+            if alignment <= 0 or alignment & (alignment - 1):
+                alignment = 32
+            data_start = (stream.tell() + alignment - 1) // alignment * alignment
+    except OSError as exc:
+        raise GGUFError(f"Cannot read tensor directory: {exc}") from exc
+    for tensor in tensors:
+        tensor["file_offset"] = data_start + tensor["offset"]
+    return tensors
 
 
 def validate_gguf(path):
