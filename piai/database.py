@@ -49,6 +49,7 @@ class ConversationStore:
             return self.db.execute("SELECT id,title,mode FROM conversations ORDER BY updated DESC").fetchall()
 
     def history(self, cid, limit=30):
+        """Return recent messages in chronological order for a chat request."""
         with self.lock:
             rows = self.db.execute("SELECT role,content FROM messages WHERE conversation_id=? ORDER BY id DESC LIMIT ?", (cid, limit)).fetchall()
             return [{"role": role, "content": content} for role, content in reversed(rows)]
@@ -66,5 +67,6 @@ class ConversationStore:
             self.db.commit()
 
     def close(self):
+        """Close the SQLite connection during application shutdown."""
         with self.lock:
             self.db.close()

@@ -25,6 +25,7 @@ _FIXED = {
 
 
 class _Reader:
+    """Bounds-checked reader for GGUF's little-endian binary fields."""
     def __init__(self, stream):
         self.stream = stream
 
@@ -70,6 +71,7 @@ class _Reader:
 
 
 def read_header(path):
+    """Read the fixed GGUF header without loading tensor payloads."""
     path = Path(path)
     try:
         size = path.stat().st_size
@@ -91,6 +93,7 @@ def read_header(path):
 
 
 def read_metadata(path, include_tokenizer=True):
+    """Read metadata, optionally retaining tokenizer arrays for inspection."""
     """Read GGUF metadata; optionally retain tokenizer arrays for inspection."""
     path = Path(path)
     header = read_header(path)
@@ -113,6 +116,7 @@ def read_metadata(path, include_tokenizer=True):
 
 
 def read_tensor_directory(path):
+    """Read tensor descriptors and calculate absolute offsets without loading weights."""
     """Return tensor names, shapes, types and relative data offsets."""
     path = Path(path)
     header = read_header(path)

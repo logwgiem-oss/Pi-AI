@@ -14,7 +14,11 @@ CHAT_PROMPT="You are PiAI, a helpful assistant running locally on this device. B
 CODE_PROMPT="You are PiAI Coding Assistant. Help write, explain and debug code. Give clear, complete examples. Never claim code was run unless it was."
 
 class PiAIWindow:
-    """Builds the main desktop window and coordinates background tasks."""
+    """Coordinate the Tkinter UI, model manager, chat engines and history.
+
+    Tk widgets must only be updated on the main thread. Worker threads place
+    results on ``events``; ``_poll`` applies them through Tk's event loop.
+    """
     def __init__(self,root):
         self.root=root; self.settings=Settings.load(); self.store=ConversationStore()
         self.models=ModelManager(); self.engine=LocalEngine(self.settings)
@@ -159,6 +163,7 @@ class PiAIWindow:
         if self.selected_model.get() not in names:self.selected_model.set(names[0] if names else "")
 
     def load_model(self):
+        """Check the hosted route or load the selected local model in a worker."""
         if self.settings.online_mode:
             self.status.set("Checking online AI…")
             def check_online():
@@ -183,6 +188,12 @@ class PiAIWindow:
 
     def send_key(self,_):self.send(); return "break"
     def send(self):
+        """Persist a user turn and generate its reply without blocking Tkinter.
+
+        Capture the conversation ID before starting the worker so a reply is
+        stored in the chat where its request originated, even if the user
+        switches conversations while generation is running.
+        """
         if self.busy:return
         text=self.input.get("1.0","end").strip()
         if not text:return
@@ -207,6 +218,7 @@ class PiAIWindow:
         threading.Thread(target=worker,daemon=True).start()
 
     def _poll(self):
+        """Apply worker results on Tk's main thread and schedule the next poll."""
         try:
             while True:
                 kind,value=self.events.get_nowait()
@@ -284,4 +296,5 @@ class PiAIWindow:
         messagebox.showinfo("About PiAI",f"PiAI 0.3.0\nLocal-first AI desktop assistant\n\n{hw['model']}\n{hw['ram_mb']} MB RAM · {hw['architecture']}\n\nLocal GGUF inference is provided in-process by llama-cpp-python. No separate inference server is launched.")
 
     def close(self):
+        """Release the loaded model and database before closing the window."""
         self.engine.stop();self.store.close();self.root.destroy()

@@ -11,6 +11,7 @@ STARTER_MODEL_NAME = "Qwen2.5-0.5B-Instruct-Q2_K_L.gguf"
 
 
 class ModelManager:
+    """Manage validated GGUF files in PiAI's per-user model directory."""
     def __init__(self):
         ensure_directories()
         self.directory = MODEL_DIR
@@ -23,6 +24,7 @@ class ModelManager:
         return sorted(self.directory.glob("*.gguf"), key=lambda path: path.name.lower())
 
     def import_model(self, source):
+        """Validate a selected GGUF before copying it into the model library."""
         source = Path(source).expanduser()
         if not source.is_file() or source.suffix.lower() != ".gguf":
             raise ValueError("Choose an existing .gguf model file.")
@@ -34,6 +36,11 @@ class ModelManager:
         return target
 
     def download(self, url, progress=None):
+        """Download to .part, validate it, then atomically publish the model.
+
+        An interrupted or invalid download therefore never appears as a usable
+        final model in the model picker.
+        """
         if not url.startswith("https://") or not url.lower().split("?")[0].endswith(".gguf"):
             raise ValueError("Use a direct HTTPS URL ending in .gguf.")
         name = Path(url.split("?")[0]).name

@@ -7,7 +7,11 @@ from .gguf import validate_gguf
 
 
 class LocalEngine:
-    """In-process GGUF inference; no server process or shell command is launched."""
+    """Own one loaded GGUF model; import the native runtime only when needed.
+
+    Lazy loading keeps online mode usable when the optional native dependency
+    is absent, and avoids importing the inference runtime during UI startup.
+    """
     def __init__(self, settings):
         self.settings = settings
         self.model = None
@@ -25,6 +29,11 @@ class LocalEngine:
                 close()
 
     def start(self, model_path):
+        """Validate and load a GGUF, replacing any previously loaded model.
+
+        The context and thread defaults are conservative starting points for
+        small boards; change them only after measuring real-device memory use.
+        """
         model_path = Path(model_path).expanduser().resolve()
         if not model_path.is_file() or model_path.suffix.lower() != ".gguf":
             raise ValueError("Select a valid GGUF model.")
@@ -60,6 +69,7 @@ class LocalEngine:
         self.model, self.model_path = model, model_path
 
     def chat(self, messages):
+        """Generate one reply from OpenAI-style role/content message dictionaries."""
         if self.model is None:
             raise RuntimeError("Load a GGUF model before starting a local chat.")
         try:
@@ -74,7 +84,7 @@ class LocalEngine:
 
 
 class OnlineEngine:
-    """Keyless hosted inference through Kilo's anonymous free-model route."""
+    """Hosted chat adapter, kept separate from local inference and the UI."""
     URL = "https://ai-gateway.kilo.ai/api/v1/chat/completions"
 
     def __init__(self, settings):
