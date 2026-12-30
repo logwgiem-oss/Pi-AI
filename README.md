@@ -5,7 +5,7 @@
 # PiAI
 ### A Raspberry Pi desktop AI assistant
 
-Local GGUF chat when hardware permits, with online AI for devices that cannot comfortably run a local model.
+Offline GGUF chat powered by PiAI's independent reader and inference engine.
 
 </div>
 
@@ -13,14 +13,9 @@ Local GGUF chat when hardware permits, with online AI for devices that cannot co
 
 ## About
 
-PiAI is a Python and Tkinter desktop chat and coding assistant for Raspberry Pi OS. It provides a graphical interface intended for compact touchscreens and larger desktop displays.
+PiAI is a Python and Tkinter desktop chat and coding assistant for Raspberry Pi OS. Chat and typing stay inside the PiAI window. Its intended inference path is an independent GGUF reader, tokenizer and transformer decoder implemented in this repository. Chat inference is local and does not use cloud APIs, API keys or a hosted model service.
 
-It has two modes:
-
-- **Local AI:** runs a downloaded GGUF model on the device through a private llama.cpp runtime managed by PiAI. Local chat can work offline once a compatible runtime and model are installed.
-- **Online AI:** sends chat requests to PiAI's configured hosted AI service. This requires internet access and is useful on devices with limited resources.
-
-PiAI keeps the chat interface inside its own app. Its local inference adapter manages a private background runtime; users do not chat in a separate application.
+The native decoder currently targets LLaMA/Qwen2-style decoder tensors and a limited set of GGML quantization formats. Architecture, tokenizer and quantization coverage is still being expanded. A successful GGUF import or metadata check does not by itself prove that a model can generate a response on every supported board.
 
 ## Raspberry Pi compatibility
 
@@ -61,7 +56,7 @@ The installer prepares a Python virtual environment and creates the PiAI desktop
 2. Choose online mode if local inference is not installed or the device has limited memory.
 3. For local mode, use Model Manager to download the recommended Qwen2.5 0.5B Instruct Q2_K_L GGUF model over Wi-Fi, or import another compatible GGUF file.
 4. Select the model and load it.
-5. If PiAI reports insufficient available memory, close other applications or use online mode. Do not repeatedly force a load that the memory check rejects.
+5. If PiAI reports insufficient available memory, close other applications or choose a smaller model. Do not repeatedly force a load that the memory check rejects.
 
 The first model download requires internet access. Once a model is stored locally and the local inference runtime is installed, local chat does not require Wi-Fi. Download models only from sources you trust and check their licences and usage terms.
 
@@ -113,7 +108,7 @@ PiAI stores data in the user's home directory:
 - Settings and conversations: `~/.local/share/piai/`
 - Models: `~/PiAI/models/`
 
-Local-mode prompts are processed by the local model. Online-mode prompts are sent to the configured hosted service to generate a response. Avoid entering sensitive information into online chats unless you are comfortable with that service's privacy terms.
+Local-mode prompts are processed by the local model. PiAI's intended chat path processes prompts locally from the selected GGUF model. Avoid entering sensitive information into online chats unless you are comfortable with that service's privacy terms.
 
 ## Contributing
 
