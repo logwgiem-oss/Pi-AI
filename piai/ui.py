@@ -331,7 +331,7 @@ class PiAIWindow:
         online=tk.BooleanVar(value=self.settings.online_mode)
         tk.Checkbutton(w,text="Use free online AI (no token needed)",variable=online,bg=BG,fg=FG,selectcolor=PANEL2,activebackground=BG,activeforeground=FG).pack(anchor="w",padx=12,pady=6)
         self.lbl(w,"PiAI uses Kilo's anonymous free-model route. Internet required. Free access is rate-limited (currently up to 200 requests/hour per IP) and can be busy. Do not send private information.",bg=BG,fg=MUTED,wraplength=max(190,sw-30),justify="left").pack(anchor="w",padx=12,pady=8)
-        self.lbl(w,"Local GGUF inference needs a compatible optional ARM runtime. The installer skips compiling it because compilation can freeze a Pi 3. Online AI works without that runtime.",bg=BG,fg=MUTED,wraplength=max(190,sw-30),justify="left").pack(anchor="w",padx=12,pady=8)
+        self.lbl(w,"Local GGUF inference uses llama.cpp. Build the CPU runtime for this Pi with: sudo apt install git cmake build-essential, then run ./scripts/install-llama-cpp.sh from the Pi-AI folder. The build can take a long time and may exceed the memory available on a 1 GB Pi 3. Online AI works without it.",bg=BG,fg=MUTED,wraplength=max(190,sw-30),justify="left").pack(anchor="w",padx=12,pady=8)
         def save():
             self.settings.online_mode=online.get()
             self.settings.online_model="kilo-auto/free"
@@ -342,7 +342,7 @@ class PiAIWindow:
 
     def about(self):
         hw=detect_hardware()
-        messagebox.showinfo("About PiAI",f"PiAI 0.3.0\nLocal-first AI desktop assistant\n\n{hw['model']}\n{hw['ram_mb']} MB RAM · {hw['architecture']}\n\nLocal GGUF inference is provided in-process by llama-cpp-python. No separate inference server is launched.")
+        messagebox.showinfo("About PiAI",f"PiAI 0.3.0\nLocal-first AI desktop assistant\n\n{hw['model']}\n{hw['ram_mb']} MB RAM · {hw['architecture']}\n\nLocal GGUF inference is provided by llama.cpp through a private localhost process. PiAI keeps its own chat interface and history.")
 
     def close(self):
         """Release the loaded model and database before closing the window."""
