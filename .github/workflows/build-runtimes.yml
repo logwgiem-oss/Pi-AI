@@ -64,7 +64,7 @@ jobs:
           path: piai-llama-server-linux-${{ matrix.arch }}.tar.gz
 
   publish:
-    if: startsWith(github.ref, 'refs/tags/runtime-v')
+    if: startsWith(github.ref, 'refs/tags/runtime-v') || github.event_name == 'workflow_dispatch'
     needs: build
     runs-on: ubuntu-latest
     steps:
@@ -75,4 +75,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "${GITHUB_REF_NAME}" artifacts/*/*.tar.gz --repo "${GITHUB_REPOSITORY}" --title "PiAI Raspberry Pi runtimes" --notes "Prebuilt llama.cpp runtimes for 32-bit ARMv7 and 64-bit ARM64. Built by the PiAI GitHub Actions workflow."
+          TAG="${GITHUB_REF_NAME}"\n          if [ "$TAG" = main ] || [ "$TAG" = "" ]; then TAG="runtime-ci-${GITHUB_RUN_NUMBER}"; fi\n          gh release create "$TAG" artifacts/*/*.tar.gz --repo "${GITHUB_REPOSITORY}" --title "PiAI Raspberry Pi runtimes" --notes "Prebuilt llama.cpp runtimes for 32-bit ARMv7 and 64-bit ARM64. Built by the PiAI GitHub Actions workflow."
