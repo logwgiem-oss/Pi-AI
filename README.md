@@ -51,9 +51,9 @@ chmod +x scripts/install-debian.sh
 ./scripts/install-debian.sh
 ```
 
-The installer prepares a Python virtual environment and creates the PiAI desktop shortcut. It does not compile llama.cpp on the customer's Raspberry Pi. It detects ARMv7 or ARM64 and attempts to download the matching PiAI runtime release into `~/.local/opt/piai/runtime/`; PiAI then launches that runtime privately while all typing and chat remain in the PiAI window. The `.github/workflows/build-runtimes.yml` workflow builds and publishes the architecture-specific runtime packages. The first runtime release must be produced by running the **Build Raspberry Pi runtimes** workflow in the GitHub Actions tab. Until that workflow succeeds and publishes both assets, automatic local-runtime installation is not yet available; PiAI's online mode remains usable.
+The installer prepares a Python virtual environment and creates the PiAI desktop shortcut. It does not compile llama.cpp on the customer's Raspberry Pi. On 64-bit ARM64 Raspberry Pi OS, it downloads the existing upstream llama.cpp Ubuntu ARM64 release and installs the server privately in `~/.local/opt/piai/runtime/`. PiAI launches that server in the background; all typing and chat remain in the PiAI window. The installer does not open a separate chat application.
 
-**Runtime note:** 32-bit ARMv7 and 64-bit ARM64 require different compatible native builds. Do not assume one binary works on both. A successful build on one board does not prove compatibility with another.
+**32-bit ARM note:** the upstream llama.cpp release checked for this installer does not publish a compatible ARMv7/armhf Linux server package. On 32-bit Raspberry Pi OS, PiAI installs normally and online mode remains available, but the installer will clearly report that local inference cannot be installed from an existing compatible release. It will not compile llama.cpp or download an ARM64 binary that cannot run on 32-bit ARM. ARMv7 local inference remains an outstanding compatibility requirement.
 
 ## First use and models
 
