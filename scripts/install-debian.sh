@@ -8,18 +8,6 @@ if ! command -v "$PYTHON" >/dev/null 2>&1; then
   echo "Python 3 is missing. Install python3, then run this installer again."
   exit 1
 fi
-# Install the compiler tools PiAI uses to prepare its local GGUF runner automatically.
-if ! command -v git >/dev/null 2>&1 || ! command -v cmake >/dev/null 2>&1 || ! command -v c++ >/dev/null 2>&1; then
-  if command -v apt-get >/dev/null 2>&1 && command -v sudo >/dev/null 2>&1; then
-    echo "Installing PiAI local runtime prerequisites..."
-    sudo apt-get update
-    sudo apt-get install -y git cmake build-essential
-  else
-    echo "PiAI needs git, cmake and a C++ compiler to prepare its local GGUF runner."
-    exit 1
-  fi
-fi
-
 if ! "$PYTHON" -c 'import tkinter' >/dev/null 2>&1; then
   if command -v apt-get >/dev/null 2>&1 && command -v sudo >/dev/null 2>&1; then
     echo "Installing the missing Tkinter desktop component..."
