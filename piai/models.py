@@ -3,6 +3,7 @@
 from pathlib import Path
 import urllib.request
 from .paths import MODEL_DIR, ensure_directories
+from .gguf import validate_gguf
 
 
 STARTER_MODEL_URL = "https://huggingface.co/bartowski/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/Qwen2.5-0.5B-Instruct-Q2_K_L.gguf"
@@ -25,6 +26,7 @@ class ModelManager:
         source = Path(source).expanduser()
         if not source.is_file() or source.suffix.lower() != ".gguf":
             raise ValueError("Choose an existing .gguf model file.")
+        validate_gguf(source)
         target = self.directory / source.name
         if source.resolve() != target.resolve():
             import shutil
@@ -52,6 +54,7 @@ class ModelManager:
                     done += len(chunk)
                     if progress:
                         progress(done, total)
+            validate_gguf(partial)
             partial.replace(target)
             return target
         except Exception:
