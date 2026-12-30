@@ -24,7 +24,10 @@ echo "Installing llama-cpp-python. On Raspberry Pi 3 this may take a while to co
 CMAKE_ARGS="-DGGML_NATIVE=OFF" "$DEST/.venv/bin/python" -m pip install --upgrade pip wheel
 CMAKE_ARGS="-DGGML_NATIVE=OFF" "$DEST/.venv/bin/python" -m pip install -r "$DEST/requirements.txt"
 ICON_NAME="applications-science"
-if [[ -f "$ROOT/assets/piai-icon.jpg" ]]; then
+if [[ -f "$ROOT/assets/piai-icon.png" ]]; then
+  install -m 0644 "$ROOT/assets/piai-icon.png" "$DEST/assets/piai-icon.png"
+  ICON_NAME="$DEST/assets/piai-icon.png"
+elif [[ -f "$ROOT/assets/piai-icon.jpg" ]]; then
   install -m 0644 "$ROOT/assets/piai-icon.jpg" "$DEST/assets/piai-icon.jpg"
   ICON_NAME="$DEST/assets/piai-icon.jpg"
 elif [[ -f "$ROOT/assets/piai.svg" ]]; then
