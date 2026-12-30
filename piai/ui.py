@@ -7,7 +7,6 @@ from .config import Settings
 from .database import ConversationStore
 from .engine import LocalEngine, OnlineEngine
 from .hardware import detect_hardware, model_advice
-from .installer import install_engine
 from .models import ModelManager
 
 BG="#10121A"; PANEL="#191D2A"; PANEL2="#252B3B"; FG="#F4F5FA"; MUTED="#A8AEC1"; PURPLE="#8B5CF6"; TEAL="#42DCC5"
@@ -176,15 +175,6 @@ class PiAIWindow:
         self.status.set("Loading model…")
         def worker():
             try:
-                # Prepare the runtime automatically on first local use.
-                try:
-                    self.engine._binary()
-                except RuntimeError:
-                    self.events.put(("status","Preparing PiAI local runtime…"))
-                    binary=install_engine()
-                    self.settings.server_path=str(binary)
-                    self.settings.save()
-                    self.engine.settings=self.settings
                 self.engine.start(path)
                 self.events.put(("status",f"Ready · {name}"))
             except Exception as e:
@@ -229,8 +219,6 @@ class PiAIWindow:
                     self.busy=False; self.send_button.configure(state="normal",text="Send ↗")
                 elif kind=="download":self.status.set(value)
                 elif kind=="downloaded":self.refresh_models(); self.status.set("Model download complete")
-                elif kind=="engine_installed":self.settings.server_path=value; self.settings.save(); self.engine.settings=self.settings; self.status.set("llama-server installed")
-                elif kind=="engine_error":messagebox.showerror("Engine setup failed",value); self.status.set("Engine setup failed")
         except queue.Empty:pass
         self.root.after(100,self._poll)
 
