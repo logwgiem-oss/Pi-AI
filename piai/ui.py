@@ -5,7 +5,7 @@ import tkinter as tk
 from tkinter import ttk, filedialog, messagebox, simpledialog
 from .config import Settings
 from .database import ConversationStore
-from .engine import LocalEngine, OnlineEngine
+from .engine import LocalEngine
 from .hardware import detect_hardware, model_advice
 from .models import ModelManager, recommended_model
 
@@ -22,16 +22,15 @@ class PiAIWindow:
     def __init__(self,root):
         self.root=root; self.settings=Settings.load(); self.store=ConversationStore()
         self.models=ModelManager(); self.engine=LocalEngine(self.settings)
-        self.online_engine=OnlineEngine(self.settings)
         self.events=queue.Queue(); self.busy=False; self.mode=tk.StringVar(value="Chat")
-        self.selected_model=tk.StringVar(); self.status=tk.StringVar(value="Online AI · no model download needed")
+        self.selected_model=tk.StringVar(); self.status=tk.StringVar(value="Offline · load a local GGUF model")
         self.current_id=self.store.create("Chat"); self.logo=None
         self._style(); self._build(); self.refresh_models(); self.refresh_conversations(); self.show_history()
         self.root.after(100,self._poll); self.root.protocol("WM_DELETE_WINDOW",self.close)
         # Do not force the model manager or trigger a download on startup.
         # Users can open Model Manager and download a model only when they choose.
         if not self.models.list_models():
-            self.status.set("No local model installed · choose Online AI or open Model Manager")
+            self.status.set("No local model installed · open Model Manager to import or download a GGUF")
 
     def _style(self):
         self.root.title("PiAI — Local AI Assistant")
@@ -141,7 +140,7 @@ class PiAIWindow:
         history=self.store.history(self.current_id,1000)
         if not history:
             self.transcript.insert("end","Welcome to PiAI\n","assistant")
-            self.transcript.insert("end","Online chat is available now. Load a downloaded GGUF model to chat locally, including offline.\n","body")
+            self.transcript.insert("end","Import or download a GGUF model, then load it to chat entirely offline.\n","body")
         for m in history:
             self.transcript.insert("end",("YOU\n" if m["role"]=="user" else "PIAI\n"),m["role"])
             self.transcript.insert("end",m["content"]+"\n\n","body")
@@ -167,21 +166,13 @@ class PiAIWindow:
         if self.selected_model.get() not in names:self.selected_model.set(names[0] if names else "")
 
     def load_model(self):
-        """Check the hosted route or load the selected local model in a worker."""
-        if self.settings.online_mode:
-            self.status.set("Checking online AI…")
-            def check_online():
-                try:
-                    self.online_engine.check_connection()
-                    self.events.put(("status","Online AI connected · ready to chat"))
-                except Exception as e:
-                    self.events.put(("error",str(e)))
-            threading.Thread(target=check_online,daemon=True).start()
-            return
+        """Load the selected GGUF model in a worker thread."""
         name=self.selected_model.get()
-        if not name: messagebox.showinfo("PiAI","Switch to local AI in Settings to load a GGUF model."); return
+        if not name:
+            messagebox.showinfo("PiAI","Import or download a GGUF model in Model Manager first.")
+            return
         path=self.models.directory/name
-        self.status.set("Loading model…")
+        self.status.set("Loading local model…")
         def worker():
             try:
                 self.engine.start(path)
@@ -202,8 +193,8 @@ class PiAIWindow:
         text=self.input.get("1.0","end").strip()
         if not text:return
         name=self.selected_model.get()
-        if not self.settings.online_mode and not name:
-            messagebox.showinfo("No model","Choose a GGUF model in Model Manager, or switch to online AI in Settings.");return
+        if not name:
+            messagebox.showinfo("No model","Choose a GGUF model in Model Manager first.");return
         self.input.delete("1.0","end"); cid=self.current_id
         self.append("user",text); self.store.add_message(cid,"user",text); self.store.set_title_if_new(cid,text); self.refresh_conversations()
         system=CODE_PROMPT if self.mode.get()=="Coding assistant" else CHAT_PROMPT
@@ -211,11 +202,8 @@ class PiAIWindow:
         model=self.models.directory/name; self.busy=True; self.send_button.configure(state="disabled",text="Thinking…")
         def worker():
             try:
-                if self.settings.online_mode:
-                    answer=self.online_engine.chat(messages)
-                else:
-                    self.engine.start(model)
-                    answer=self.engine.chat(messages)
+                self.engine.start(model)
+                answer=self.engine.chat(messages)
                 self.store.add_message(cid,"assistant",answer)
                 self.events.put(("answer",answer))
             except Exception as e:self.events.put(("error",str(e)))
@@ -227,7 +215,7 @@ class PiAIWindow:
             while True:
                 kind,value=self.events.get_nowait()
                 if kind=="answer":
-                    self.append("assistant",value); self.status.set("Ready · " + ("online AI" if self.settings.online_mode else "local inference"))
+                    self.append("assistant",value); self.status.set("Ready · local inference")
                     self.busy=False; self.send_button.configure(state="normal",text="Send ↗")
                 elif kind=="status":self.status.set(value)
                 elif kind=="error":
@@ -325,24 +313,15 @@ class PiAIWindow:
         w=tk.Toplevel(self.root);w.title("PiAI Settings")
         sw,sh=self.root.winfo_screenwidth(),self.root.winfo_screenheight()
         compact=sw<=640 or sh<=400
-        w.geometry(f"{min(sw,520)}x{min(sh,360)}" if not compact else f"{sw}x{sh}")
+        w.geometry(f"{min(sw,460)}x{min(sh,240)}" if not compact else f"{sw}x{sh}")
         w.configure(bg=BG)
-        self.lbl(w,"AI CONNECTION",bg=BG,font=("DejaVu Sans",12,"bold")).pack(anchor="w",padx=12,pady=(10,5))
-        online=tk.BooleanVar(value=self.settings.online_mode)
-        tk.Checkbutton(w,text="Use free online AI (no token needed)",variable=online,bg=BG,fg=FG,selectcolor=PANEL2,activebackground=BG,activeforeground=FG).pack(anchor="w",padx=12,pady=6)
-        self.lbl(w,"PiAI uses Kilo's anonymous free-model route. Internet required. Free access is rate-limited (currently up to 200 requests/hour per IP) and can be busy. Do not send private information.",bg=BG,fg=MUTED,wraplength=max(190,sw-30),justify="left").pack(anchor="w",padx=12,pady=8)
-        self.lbl(w,"Local GGUF inference uses llama.cpp. Build the CPU runtime for this Pi with: sudo apt install git cmake build-essential, then run ./scripts/install-llama-cpp.sh from the Pi-AI folder. The build can take a long time and may exceed the memory available on a 1 GB Pi 3. Online AI works without it.",bg=BG,fg=MUTED,wraplength=max(190,sw-30),justify="left").pack(anchor="w",padx=12,pady=8)
-        def save():
-            self.settings.online_mode=online.get()
-            self.settings.online_model="kilo-auto/free"
-            self.settings.save();self.online_engine.settings=self.settings;self.engine.settings=self.settings
-            self.status.set("Free online AI selected" if self.settings.online_mode else "Local AI selected")
-            w.destroy()
-        self.btn(w,"Save settings",save,True).pack(anchor="e",padx=12,pady=10)
+        self.lbl(w,"OFFLINE OPERATION",bg=BG,font=("DejaVu Sans",12,"bold")).pack(anchor="w",padx=12,pady=(10,5))
+        self.lbl(w,"PiAI runs chat locally from a GGUF model stored on this device. No cloud chat, API key, account, or network connection is used for inference. Downloading a model requires internet; once downloaded, chat works offline.",bg=BG,fg=MUTED,wraplength=max(190,sw-30),justify="left").pack(anchor="w",padx=12,pady=8)
+        self.btn(w,"Close",w.destroy,True).pack(anchor="e",padx=12,pady=10)
 
     def about(self):
         hw=detect_hardware()
-        messagebox.showinfo("About PiAI",f"PiAI 0.3.0\nLocal-first AI desktop assistant\n\n{hw['model']}\n{hw['ram_mb']} MB RAM · {hw['architecture']}\n\nLocal GGUF inference is provided by llama.cpp through a private localhost process. PiAI keeps its own chat interface and history.")
+        messagebox.showinfo("About PiAI",f"PiAI 0.3.0\nLocal-first AI desktop assistant\n\n{hw['model']}\n{hw['ram_mb']} MB RAM · {hw['architecture']}\n\nLocal GGUF inference is handled by PiAI's independent reader and inference engine. PiAI keeps its own chat interface and history.")
 
     def close(self):
         """Release the loaded model and database before closing the window."""
