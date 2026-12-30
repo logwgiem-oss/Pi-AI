@@ -78,24 +78,43 @@ class TensorStore:
             raise KernelError(f"Tensor {name} points outside the GGUF file.")
         return self._map[start:end]
 
-    def values(self, name):
-        """Decode supported tensor types to Python floats (large allocations possible)."""
-        item = self.descriptor(name)
+    def _element_count(self, item):
         count = 1
         for dimension in item["shape"]:
             count *= dimension
-        payload = self.raw_bytes(name)
+        return count
+
+    def _decode_slice(self, item, start, count):
+        """Decode only a contiguous element range from a tensor payload."""
+        from .kernels import KernelError
+        import struct
+        total = self._element_count(item)
+        if start < 0 or count < 0 or start + count > total:
+            raise KernelError("Tensor slice is outside the tensor bounds.")
         tensor_type = item["type"]
-        block, _, decoder = _TYPES[tensor_type]
+        if tensor_type not in _TYPES:
+            raise KernelError(f"Unsupported GGML tensor type {tensor_type}.")
+        block, block_bytes, decoder = _TYPES[tensor_type]
+        if start % block or count % block:
+            raise KernelError("Quantized tensor slices must align to quantization blocks.")
+        payload = self.raw_bytes(item["name"])
+        byte_start = (start // block) * block_bytes
+        byte_end = ((start + count) // block) * block_bytes
+        data = payload[byte_start:byte_end]
         if decoder is not None:
-            return decoder(payload, count)
-        if tensor_type == 0:
-            import struct
-            return list(struct.unpack("<" + "f" * count, payload))
-        if tensor_type == 1:
-            import struct
-            return list(struct.unpack("<" + "e" * count, payload))
-        raise KernelError(f"Unsupported tensor type {tensor_type}.")
+            return decoder(data, count)
+        fmt = "f" if tensor_type == 0 else "e"
+        return list(struct.unpack("<" + fmt * count, data))
+
+    def values(self, name):
+        """Decode a complete tensor; callers should prefer slice_values/linear."""
+        item = self.descriptor(name)
+        return self._decode_slice(item, 0, self._element_count(item))
+
+    def slice_values(self, name, start, count):
+        """Decode a contiguous range without materializing the full tensor."""
+        item = self.descriptor(name)
+        return self._decode_slice(item, start, count)
 
     def summary(self):
         return {
@@ -113,12 +132,14 @@ class TensorStore:
         return self.values(name)
 
     def linear(self, name, vector):
-        """Apply a GGUF linear weight [input, output] to an input vector.
+        """Apply [input, output] GGUF weights one output row at a time.
 
-        GGML stores the input dimension first, so each output channel is
-        one contiguous input-width row in the decoded tensor payload.
+        GGML stores ne[0] (the input width) contiguously. Quantized blocks
+        are decoded only for the current output channel, bounding temporary
+        memory to one row instead of the complete model matrix.
         """
-        from .kernels import matvec
+        import math
+        from .kernels import KernelError
         item = self.descriptor(name)
         shape = item["shape"]
         if len(shape) != 2:
@@ -128,5 +149,9 @@ class TensorStore:
             raise KernelError(
                 f"Linear tensor {name} expects {input_width} inputs; got {len(vector)}."
             )
-        weights = self.values(name)
-        return matvec(weights, vector, output_width, input_width)
+        result = []
+        for row in range(output_width):
+            weights = self.slice_values(name, row * input_width, input_width)
+            result.append(math.fsum(float(a) * float(b)
+                                    for a, b in zip(weights, vector)))
+        return result
