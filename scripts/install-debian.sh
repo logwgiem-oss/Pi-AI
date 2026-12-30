@@ -23,7 +23,7 @@ mkdir -p "$DEST/piai"
 cp -a "$ROOT/piai/." "$DEST/piai/"
 cp "$ROOT/requirements.txt" "$DEST/requirements.txt"
 "$PYTHON" -m venv --system-site-packages "$DEST/.venv"
-# No Python inference package is required; PiAI talks to its own local backend adapter.
+# PiAI uses its own GGUF reader and native inference modules.
 "$DEST/.venv/bin/python" -m pip uninstall -y llama-cpp-python >/dev/null 2>&1 || true
 ICON_NAME="applications-science"
 if [[ -f "$ROOT/assets/piai-icon.png" ]]; then
@@ -64,8 +64,4 @@ command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database "$
 
 echo
 echo "PiAI desktop installation finished."
-echo "Checking for PiAI’s prebuilt local runtime..."
-if ! bash "$ROOT/scripts/install-piai-runtime.sh"; then
-  echo "The PiAI app is installed. A compatible local runtime was not installed; online mode remains available."
-fi
 echo "Launch PiAI from the desktop menu or run: $BIN/piai"
