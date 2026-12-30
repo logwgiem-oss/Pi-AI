@@ -56,7 +56,7 @@ class NativeTensorStoreTests(unittest.TestCase):
             path = Path(tmp) / "model.gguf"
             make_gguf(path, shape=(32, 16))
             with TensorStore(path) as store:
-                with self.assertRaisesRegex(KernelError, "expects 2 inputs"):
+                with self.assertRaisesRegex(KernelError, "expects 32 inputs"):
                     store.linear("weight", [1.0])
 
     def test_rejects_missing_tensor(self):
