@@ -220,15 +220,16 @@ def decode_q5_k(data: bytes, elements: int) -> list[float]:
         qh = data[base + 16:base + 48]
         qs = data[base + 48:base + 176]
         for group in range(4):
+            first, second = [], []
             for i in range(32):
                 packed = qs[group * 32 + i]
                 high = qh[i]
                 q0 = (packed & 15) | (((high >> (2 * group)) & 1) << 4)
                 q1 = (packed >> 4) | (((high >> (2 * group + 1)) & 1) << 4)
-                s0, s1 = scales[group * 2], scales[group * 2 + 1]
-                m0, m1 = mins[group * 2], mins[group * 2 + 1]
-                output.append(d * s0 * q0 - dmin * m0)
-                output.append(d * s1 * q1 - dmin * m1)
+                first.append(d * scales[group * 2] * q0 - dmin * mins[group * 2])
+                second.append(d * scales[group * 2 + 1] * q1 - dmin * mins[group * 2 + 1])
+            output.extend(first)
+            output.extend(second)
     return output
 
 
