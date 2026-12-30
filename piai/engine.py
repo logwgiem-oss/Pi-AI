@@ -10,11 +10,7 @@ from .native.transformer import Decoder, greedy_sample
 
 
 class LocalEngine:
-    """Own the GGUF model file and native tensor store.
-
-    Transformer generation is deliberately not faked: until the native
-    architecture implementation is available, chat reports a clear error.
-    """
+    """Own PiAI's GGUF reader, tokenizer and decoder for local generation."""
     def __init__(self, settings=None):
         self.settings = settings
         self.store = None
