@@ -150,5 +150,29 @@ def read_tensor_directory(path):
     return tensors
 
 
+def inspect_gguf(path):
+    """Return a safe, compact description of a GGUF file without loading weights."""
+    header = read_header(path)
+    metadata = read_metadata(path, include_tokenizer=False)
+    tensors = read_tensor_directory(path)
+    size = Path(path).stat().st_size
+    for tensor in tensors:
+        offset = tensor["file_offset"]
+        if offset < 0 or offset >= size:
+            raise GGUFError(f"Tensor {tensor['name']!r} points outside the GGUF file.")
+    return {
+        **header,
+        "architecture": metadata.get("general.architecture", "unknown"),
+        "name": metadata.get("general.name", Path(path).name),
+        "file_type": metadata.get("general.file_type"),
+        "tensor_names": [item["name"] for item in tensors],
+        "tensor_types": sorted({item["type"] for item in tensors}),
+    }
+
+
 def validate_gguf(path):
-    return read_header(path)
+    """Validate the GGUF header and tensor directory before model selection."""
+    info = inspect_gguf(path)
+    return {key: info[key] for key in (
+        "version", "tensor_count", "metadata_count", "size_bytes"
+    )}
