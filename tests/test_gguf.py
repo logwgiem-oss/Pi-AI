@@ -18,7 +18,6 @@ def tiny_gguf():
     data += struct.pack("<IQQ", 3, 1, 2)
     data += string("general.architecture") + struct.pack("<I", 8) + string("qwen2")
     data += string("general.alignment") + struct.pack("<II", 4, 32)
-    data += string("tokenizer.ggml.tokens") + struct.pack("<I", 9)
     # one-dimensional tensor descriptor
     data += string("weight") + struct.pack("<I", 1) + struct.pack("<Q", 2)
     data += struct.pack("<IQ", 0, 0)
