@@ -37,7 +37,7 @@ class QuantizedKernelTests(unittest.TestCase):
 
     def test_q5_k_preserves_64_value_group_order(self):
         block = bytearray(176)
-        block[0:2] = b"\\x00\\x3c"  # d = 1
+        block[0:2] = b"\x00\x3c"  # d = 1
         block[4:16] = bytes([1] * 12)
         block[48:176] = bytes([0x21] * 128)
         values = decode_q5_k(bytes(block), 256)
@@ -50,7 +50,7 @@ class QuantizedKernelTests(unittest.TestCase):
         block = bytearray(84)
         block[0:16] = bytes([1] * 16)  # scale = 1, minimum = 0
         block[16:80] = bytes([0b11100100] * 64)
-        block[80:82] = b"\\x00\\x3c"  # d = 1
+        block[80:82] = b"\x00\x3c"  # d = 1
         values = decode_q2_k(bytes(block), 256)
         # For each half, a byte's four 2-bit fields map to four
         # separate 32-value planes at the same lane position.
