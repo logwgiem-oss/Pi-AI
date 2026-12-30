@@ -4,7 +4,7 @@ The application intentionally has no external inference-server adapter.
 """
 from pathlib import Path
 from .native.tensor_store import TensorStore
-from .native.model import build_tokenizer, load_decoder_config, validate_decoder_tensors
+from .native.model import (build_tokenizer, load_decoder_config,\n                           validate_decoder_tensors, validate_decoder_shapes)
 from .native.transformer import Decoder, greedy_sample
 
 
@@ -45,7 +45,7 @@ class LocalEngine:
         try:
             config = load_decoder_config(store.metadata)
             tokenizer = build_tokenizer(store.metadata)
-            validate_decoder_tensors(config, store.names())
+            validate_decoder_tensors(config, store.names())\n            validate_decoder_shapes(config, store.tensors)
         except Exception:
             store.close()
             raise
