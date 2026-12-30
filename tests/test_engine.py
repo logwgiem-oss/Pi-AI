@@ -9,7 +9,7 @@ from piai.native.tensor_store import TensorStore
 from piai.native.kernels import KernelError
 
 
-def make_gguf(path):
+def make_gguf(path, shape=(32,)):
     def string(value):
         raw = value.encode("utf-8")
         return struct.pack("<Q", len(raw)) + raw
@@ -18,7 +18,7 @@ def make_gguf(path):
     data += struct.pack("<IQQ", 3, 1, 2)
     data += string("general.architecture") + struct.pack("<I", 8) + string("qwen2")
     data += string("general.alignment") + struct.pack("<II", 4, 32)
-    data += string("weight") + struct.pack("<I", 1) + struct.pack("<Q", 32)
+    data += string("weight") + struct.pack("<I", len(shape)) + struct.pack("<" + "Q" * len(shape), *shape)
     data += struct.pack("<IQ", 2, 0)  # Q4_0, data offset 0
     data += b"\0" * ((-len(data)) % 32)
     data += struct.pack("<e", 1.0) + bytes([0x98] * 16)
@@ -36,6 +36,23 @@ class NativeTensorStoreTests(unittest.TestCase):
                 values = store.values("weight")
                 self.assertEqual(values[:16], [0.0] * 16)
                 self.assertEqual(values[16:], [1.0] * 16)
+
+    def test_linear_uses_gguf_input_output_dimensions(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "model.gguf"
+            make_gguf(path, shape=(2, 16))
+            with TensorStore(path) as store:
+                result = store.linear("weight", [2.0, 3.0])
+                self.assertEqual(len(result), 16)
+                self.assertEqual(result, [3.0] * 16)
+
+    def test_linear_rejects_wrong_input_width(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "model.gguf"
+            make_gguf(path, shape=(2, 16))
+            with TensorStore(path) as store:
+                with self.assertRaisesRegex(KernelError, "expects 2 inputs"):
+                    store.linear("weight", [1.0])
 
     def test_rejects_missing_tensor(self):
         with tempfile.TemporaryDirectory() as tmp:
