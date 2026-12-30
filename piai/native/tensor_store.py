@@ -6,7 +6,8 @@ from pathlib import Path
 
 from ..gguf import read_tensor_directory, read_metadata
 from .kernels import (KernelError, decode_q4_0, decode_q4_1, decode_q5_0,
-                      decode_q5_1, decode_q8_0, decode_q4_k, decode_q2_k,\n                      decode_q5_k, decode_q6_k)
+                      decode_q5_1, decode_q8_0, decode_q4_k, decode_q2_k,
+                      decode_q5_k, decode_q6_k)
 
 
 # GGML tensor type -> (block element count, bytes per block, decoder)
@@ -20,6 +21,8 @@ _TYPES = {
     8: (32, 34, decode_q8_0),
     10: (256, 84, decode_q2_k),
     12: (256, 144, decode_q4_k),
+    13: (256, 176, decode_q5_k),
+    14: (256, 210, decode_q6_k),
     30: (1, 2, "bf16"),     # BF16
 }
 
