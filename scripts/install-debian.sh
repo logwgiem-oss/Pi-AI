@@ -22,30 +22,7 @@ cp "$ROOT/requirements.txt" "$DEST/requirements.txt"
 # Local inference is optional. Never compile native AI libraries on the Pi during setup.
 # Remove a previously half-installed/broken package so PiAI can start cleanly.
 "$DEST/.venv/bin/python" -m pip uninstall -y llama-cpp-python >/dev/null 2>&1 || true
-# Install a prebuilt engine matching the OS userspace architecture.
-# Releases are produced by .github/workflows/build-arm-engine.yml.
-mkdir -p "$DEST/bin"
-ARCH="$(uname -m)"
-case "$ARCH" in
-  armv7l|armv7*) ENGINE_ARCH="armv7" ;;
-  aarch64|arm64) ENGINE_ARCH="aarch64" ;;
-  *) ENGINE_ARCH="" ;;
-esac
-if [[ -n "$ENGINE_ARCH" ]] && command -v curl >/dev/null 2>&1; then
-  ENGINE_URL="https://github.com/logwgiem-oss/Pi-AI/releases/latest/download/piai-engine-linux-${ENGINE_ARCH}.tar.gz"
-  echo "Looking for the prebuilt PiAI engine for ${ENGINE_ARCH}..."
-  if curl -fL --connect-timeout 10 --max-time 180 "$ENGINE_URL" -o "$DEST/engine.tar.gz"; then
-    tar -xzf "$DEST/engine.tar.gz" -C "$DEST"
-    rm -f "$DEST/engine.tar.gz"
-    chmod 0755 "$DEST/bin/llama-server"
-    echo "Installed the ${ENGINE_ARCH} local engine."
-  else
-    rm -f "$DEST/engine.tar.gz"
-    echo "No published ${ENGINE_ARCH} engine release yet; online mode will still work."
-  fi
-else
-  echo "Unsupported CPU architecture or curl unavailable; online mode will still work."
-fi
+# Keep installation fast: no native engine download or compilation on the Pi.
 ICON_NAME="applications-science"
 if [[ -f "$ROOT/assets/piai-icon.png" ]]; then
   install -m 0644 "$ROOT/assets/piai-icon.png" "$DEST/assets/piai-icon.png"
