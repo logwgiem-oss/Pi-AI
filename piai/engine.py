@@ -86,7 +86,7 @@ class LocalEngine:
         try:
             self.process = subprocess.Popen(
                 command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                stderr=subprocess.PIPE, text=True,
+                stderr=subprocess.DEVNULL, text=True,
             )
         except OSError as exc:
             self.stop()
