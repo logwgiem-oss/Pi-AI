@@ -1,0 +1,163 @@
+"""GGUF tokenizer support for PiAI (SentencePiece and GPT-2 byte-level BPE).
+
+The tokenizer is intentionally independent of external inference packages. It reads
+the tokenizer arrays already parsed by the GGUF metadata reader and implements
+the byte-to-unicode mapping and ranked merge loop used by GPT-2 style tokenizers.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Iterable
+
+
+class TokenizerError(ValueError):
+    """Invalid or unsupported tokenizer metadata."""
+
+
+@dataclass(frozen=True)
+class TokenizerConfig:
+    tokens: tuple[str, ...]
+    scores: tuple[float, ...]
+    token_to_id: dict[str, int]
+    merges: dict[tuple[str, str], int]
+    add_bos: bool
+    add_eos: bool
+    bos_id: int | None
+    eos_id: int | None
+    unk_id: int | None
+
+
+def _byte_encoder() -> dict[int, str]:
+    """Return the reversible GPT-2 bytes-to-Unicode alphabet."""
+    visible = list(range(ord("!"), ord("~") + 1))
+    visible += list(range(ord("¡"), ord("¬") + 1))
+    visible += list(range(ord("®"), ord("ÿ") + 1))
+    codepoints = visible[:]
+    extra = 0
+    for value in range(256):
+        if value not in visible:
+            visible.append(value)
+            codepoints.append(256 + extra)
+            extra += 1
+    return {value: chr(codepoint) for value, codepoint in zip(visible, codepoints)}
+
+
+_BYTE_ENCODER = _byte_encoder()
+
+
+class GGUFTokenizer:
+    """Tokenizer for common GGUF GPT-2 BPE and unigram token vocabularies."""
+    def __init__(self, metadata: dict):
+        tokens = metadata.get("tokenizer.ggml.tokens")
+        if not isinstance(tokens, list) or not tokens or not all(isinstance(x, str) for x in tokens):
+            raise TokenizerError("GGUF is missing tokenizer.ggml.tokens.")
+        scores = metadata.get("tokenizer.ggml.scores")
+        if not isinstance(scores, list) or len(scores) != len(tokens):
+            scores = [0.0] * len(tokens)
+        self.tokens = tuple(tokens)
+        self.scores = tuple(float(x) for x in scores)
+        self.token_to_id = {token: i for i, token in enumerate(tokens)}
+        if len(self.token_to_id) != len(tokens):
+            raise TokenizerError("Tokenizer vocabulary contains duplicate token strings.")
+        raw_merges = metadata.get("tokenizer.ggml.merges") or []
+        self.merges: dict[tuple[str, str], int] = {}
+        for rank, merge in enumerate(raw_merges):
+            if isinstance(merge, str):
+                parts = merge.split(" ", 1)
+                if len(parts) == 2:
+                    self.merges[(parts[0], parts[1])] = rank
+        self.model = metadata.get("tokenizer.ggml.model", "")
+        self.add_bos = bool(metadata.get("tokenizer.ggml.add_bos_token", False))
+        self.add_eos = bool(metadata.get("tokenizer.ggml.add_eos_token", False))
+        self.bos_id = self._special_id("tokenizer.ggml.bos_token_id")
+        self.eos_id = self._special_id("tokenizer.ggml.eos_token_id")
+        self.unk_id = self._special_id("tokenizer.ggml.unknown_token_id")
+        self._specials = sorted(
+            ((token, i) for i, token in enumerate(tokens)
+             if token.startswith("<") and token.endswith(">") and len(token) > 2),
+            key=lambda item: len(item[0]), reverse=True,
+        )
+
+    def _special_id(self, key):
+        value = self._metadata_int(key)
+        if value is not None and not 0 <= value < len(self.tokens):
+            raise TokenizerError(f"{key} is outside the tokenizer vocabulary.")
+        return value
+
+    def _metadata_int(self, key):
+        # IDs are retained by read_metadata; absence is valid for some vocabularies.
+        return getattr(self, "_metadata", {}).get(key)
+
+    @classmethod
+    def from_metadata(cls, metadata):
+        obj = cls.__new__(cls)
+        obj._metadata = metadata
+        cls.__init__(obj, metadata)
+        return obj
+
+    def _bpe(self, text: str) -> list[int]:
+        pieces = [_BYTE_ENCODER[b] for b in text.encode("utf-8")]
+        while len(pieces) > 1:
+            best = None
+            best_rank = None
+            for i in range(len(pieces) - 1):
+                rank = self.merges.get((pieces[i], pieces[i + 1]))
+                if rank is not None and (best_rank is None or rank < best_rank):
+                    best, best_rank = i, rank
+            if best is None:
+                break
+            pieces[best:best + 2] = [pieces[best] + pieces[best + 1]]
+        result = []
+        for piece in pieces:
+            token_id = self.token_to_id.get(piece)
+            if token_id is None:
+                if self.unk_id is None:
+                    raise TokenizerError(f"Tokenizer has no token for byte piece {piece!r}.")
+                token_id = self.unk_id
+            result.append(token_id)
+        return result
+
+    def encode(self, text: str, add_special_tokens: bool = True) -> list[int]:
+        if not isinstance(text, str):
+            raise TypeError("Tokenizer input must be text.")
+        ids: list[int] = []
+        cursor = 0
+        while cursor < len(text):
+            match = None
+            for special, token_id in self._specials:
+                if text.startswith(special, cursor):
+                    match = (special, token_id)
+                    break
+            if match:
+                ids.append(match[1])
+                cursor += len(match[0])
+                continue
+            next_special = min(
+                (text.find(s, cursor) for s, _ in self._specials if text.find(s, cursor) >= 0),
+                default=len(text),
+            )
+            segment = text[cursor:next_special]
+            if segment:
+                ids.extend(self._bpe(segment))
+            cursor = next_special
+        if add_special_tokens and self.add_bos and self.bos_id is not None:
+            ids.insert(0, self.bos_id)
+        if add_special_tokens and self.add_eos and self.eos_id is not None:
+            ids.append(self.eos_id)
+        return ids
+
+    def decode(self, token_ids: Iterable[int], skip_special_tokens: bool = True) -> str:
+        inverse = {char: byte for byte, char in _BYTE_ENCODER.items()}
+        output = bytearray()
+        for token_id in token_ids:
+            if not isinstance(token_id, int) or not 0 <= token_id < len(self.tokens):
+                raise TokenizerError(f"Token ID out of range: {token_id!r}.")
+            token = self.tokens[token_id]
+            if skip_special_tokens and any(token == s for s, _ in self._specials):
+                continue
+            try:
+                output.extend(inverse[char] for char in token)
+            except KeyError:
+                # Unigram/SentencePiece vocabularies use visible Unicode pieces.
+                output.extend(token.replace("▁", " ").encode("utf-8"))
+        return output.decode("utf-8", errors="replace")
