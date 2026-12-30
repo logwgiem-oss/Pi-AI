@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# Install PiAI and build its local llama.cpp runtime as part of the same setup.
+# Install the PiAI desktop app without compiling native inference software on the device.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PYTHON="${PYTHON:-python3}"
 command -v "$PYTHON" >/dev/null 2>&1 || { echo "Python 3 is required."; exit 1; }
 if command -v apt-get >/dev/null 2>&1; then
-  echo "Installing PiAI and local inference build prerequisites..."
+  echo "Installing PiAI desktop prerequisites..."
   sudo apt-get update
-  sudo apt-get install -y python3-tk python3-venv curl git cmake build-essential
+  sudo apt-get install -y python3-tk python3-venv
 fi
 "$PYTHON" -c 'import tkinter' >/dev/null 2>&1 || { echo "Tkinter is missing; install python3-tk."; exit 1; }
 DEST="$HOME/.local/opt/piai"
@@ -63,14 +63,6 @@ command -v gio >/dev/null 2>&1 && gio set "$DESKTOP_DIR/PiAI.desktop" metadata::
 command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database "$APPS" >/dev/null 2>&1 || true
 
 echo
-echo "Building PiAI's local inference component for $(uname -m)."
-echo "This is part of PiAI installation; it does not install another chat application."
-echo "The build can take a long time and may need more memory than a 1 GB Pi 3 has."
-if ! PIAI_BUILD_JOBS="${PIAI_BUILD_JOBS:-1}" bash "$ROOT/scripts/install-llama-cpp.sh"; then
-  echo
-  echo "PiAI desktop was installed, but its local inference build did not complete."
-  echo "Re-run: bash '$ROOT/scripts/install-llama-cpp.sh'"
-  echo "The PiAI chat interface remains the only chat application."
-fi
-echo
-echo "PiAI installation finished. Launch PiAI from the desktop menu or run: $BIN/piai"
+echo "PiAI desktop installation finished."
+echo "The chat interface is installed. Local GGUF inference needs a compatible prebuilt runtime; this installer does not compile one."
+echo "Launch PiAI from the desktop menu or run: $BIN/piai"
