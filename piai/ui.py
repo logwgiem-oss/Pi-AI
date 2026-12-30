@@ -264,18 +264,12 @@ class PiAIWindow:
         w=tk.Toplevel(self.root);w.title("PiAI Settings")
         sw,sh=self.root.winfo_screenwidth(),self.root.winfo_screenheight()
         compact=sw<=640 or sh<=400
-        w.geometry(f"{min(sw,480)}x{min(sh,260)}" if not compact else f"{sw}x{sh}")
+        w.geometry(f"{min(sw,520)}x{min(sh,360)}" if not compact else f"{sw}x{sh}")
         w.configure(bg=BG)
         self.lbl(w,"AI CONNECTION",bg=BG,font=("DejaVu Sans",12,"bold")).pack(anchor="w",padx=12,pady=(10,5))
         online=tk.BooleanVar(value=self.settings.online_mode)
         tk.Checkbutton(w,text="Use free online AI (no token needed)",variable=online,bg=BG,fg=FG,selectcolor=PANEL2,activebackground=BG,activeforeground=FG).pack(anchor="w",padx=12,pady=6)
         self.lbl(w,"PiAI uses Kilo's anonymous free-model route. Internet required. Free access is rate-limited (currently up to 200 requests/hour per IP) and can be busy. Do not send private information.",bg=BG,fg=MUTED,wraplength=max(190,sw-30),justify="left").pack(anchor="w",padx=12,pady=8)
-        def save():
-            self.settings.online_mode=online.get()
-            self.settings.online_model="kilo-auto/free"
-            self.settings.save();self.online_engine.settings=self.settings
-            self.status.set("Free online AI selected" if self.settings.online_mode else "Local AI selected")
-            w.destroy()
         runtime=tk.Frame(w,bg=BG); runtime.pack(fill="x",padx=12,pady=4)
         self.lbl(runtime,"Local llama-server path",bg=BG,fg=MUTED).pack(anchor="w")
         runtime_path=tk.StringVar(value=self.settings.server_path)
@@ -292,7 +286,7 @@ class PiAIWindow:
             self.settings.save();self.online_engine.settings=self.settings;self.engine.settings=self.settings
             self.status.set("Free online AI selected" if self.settings.online_mode else "Local AI selected")
             w.destroy()
-
+        self.btn(w,"Save settings",save,True).pack(anchor="e",padx=12,pady=10)
 
     def about(self):
         hw=detect_hardware()
