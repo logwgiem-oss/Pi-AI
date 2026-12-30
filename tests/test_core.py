@@ -28,8 +28,8 @@ class CoreTests(unittest.TestCase):
 
     def test_settings_default_to_local_mode(self):
         settings = Settings()
-        self.assertFalse(settings.online_mode)
-        self.assertEqual(settings.online_model, "kilo-auto/free")
+        self.assertFalse(hasattr(settings, "online_mode"))
+        self.assertFalse(hasattr(settings, "online_model"))
         self.assertFalse(hasattr(settings, "server_path"))
 
 
