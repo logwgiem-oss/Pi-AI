@@ -51,7 +51,7 @@ chmod +x scripts/install-debian.sh
 ./scripts/install-debian.sh
 ```
 
-The installer prepares a Python virtual environment and installs the application dependencies, including the native local-inference component. It is intended to create a desktop menu entry and shortcut.
+The installer prepares a Python virtual environment and creates a desktop menu entry and shortcut. It does not compile an inference engine during app installation. To build the CPU-only llama.cpp server for the architecture of the OS currently running on the Pi, install the build tools and run:\n\n```bash\nsudo apt update\nsudo apt install -y git cmake build-essential\n./scripts/install-llama-cpp.sh\n```\n\nThe build uses one job by default to reduce memory pressure; set `PIAI_BUILD_JOBS=2` only on a device with enough RAM/swap. PiAI then starts this server privately on localhost and keeps all chat UI, conversation history and controls inside PiAI. The script builds for the current OS architecture: a 32-bit OS produces a 32-bit ARM build where supported; a 64-bit OS produces ARM64. This is a source build, not a prebuilt binary, and can take a long time or fail on a 1 GB Pi 3.
 
 **Build note:** installing `llama-cpp-python` may compile native code. This can take considerable time and memory on a Raspberry Pi, and may fail on older architectures or software combinations. A successful install on one board does not prove compatibility with another.
 
