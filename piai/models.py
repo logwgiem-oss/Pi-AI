@@ -41,7 +41,9 @@ class ModelManager:
 
     def download_starter(self, progress=None, ram_mb=None):
         """Download the hardware-matched starter model."""
-        from .models import recommended_model
+        if ram_mb is None:
+            from .hardware import detect_hardware
+            ram_mb = detect_hardware()["ram_mb"]
         choice = recommended_model(ram_mb)
         return self.download(choice["url"], progress=progress)
 
