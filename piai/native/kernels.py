@@ -1,0 +1,84 @@
+"""PiAI's first independent CPU tensor kernels.
+
+These kernels decode common GGUF quantisation blocks into Python floats and
+provide a small reference matrix-vector operation. They are deliberately a
+correctness-first foundation, not yet a complete transformer inference engine.
+No third-party inference runtime is imported here.
+"""
+from __future__ import annotations
+
+import math
+import struct
+from typing import Iterable, Sequence
+
+
+class KernelError(ValueError):
+    """Invalid tensor type, shape, or payload."""
+
+
+def _half(data: bytes, offset: int = 0) -> float:
+    return struct.unpack_from("<e", data, offset)[0]
+
+
+def decode_q4_0(data: bytes, elements: int) -> list[float]:
+    """Decode GGML Q4_0 blocks (32 values, fp16 scale, 16 packed bytes)."""
+    if elements < 0 or elements % 32:
+        raise KernelError("Q4_0 element count must be a non-negative multiple of 32.")
+    expected = (elements // 32) * 18
+    if len(data) != expected:
+        raise KernelError(f"Q4_0 payload has {len(data)} bytes; expected {expected}.")
+    output: list[float] = []
+    for base in range(0, len(data), 18):
+        scale = _half(data, base)
+        packed = data[base + 2:base + 18]
+        # GGML stores the low nibbles for the first 16 values and high nibbles
+        # for the second 16; each unsigned nibble is centred at 8.
+        output.extend(scale * ((byte & 0x0F) - 8) for byte in packed)
+        output.extend(scale * ((byte >> 4) - 8) for byte in packed)
+    return output
+
+
+def decode_q4_1(data: bytes, elements: int) -> list[float]:
+    """Decode GGML Q4_1 blocks (32 values, fp16 scale/min, 16 packed bytes)."""
+    if elements < 0 or elements % 32:
+        raise KernelError("Q4_1 element count must be a non-negative multiple of 32.")
+    expected = (elements // 32) * 20
+    if len(data) != expected:
+        raise KernelError(f"Q4_1 payload has {len(data)} bytes; expected {expected}.")
+    output: list[float] = []
+    for base in range(0, len(data), 20):
+        scale, minimum = _half(data, base), _half(data, base + 2)
+        packed = data[base + 4:base + 20]
+        output.extend(scale * (byte & 0x0F) + minimum for byte in packed)
+        output.extend(scale * (byte >> 4) + minimum for byte in packed)
+    return output
+
+
+def decode_q8_0(data: bytes, elements: int) -> list[float]:
+    """Decode GGML Q8_0 blocks (32 signed bytes and one fp16 scale)."""
+    if elements < 0 or elements % 32:
+        raise KernelError("Q8_0 element count must be a non-negative multiple of 32.")
+    expected = (elements // 32) * 34
+    if len(data) != expected:
+        raise KernelError(f"Q8_0 payload has {len(data)} bytes; expected {expected}.")
+    output: list[float] = []
+    for base in range(0, len(data), 34):
+        scale = _half(data, base)
+        values = struct.unpack_from("<32b", data, base + 2)
+        output.extend(scale * value for value in values)
+    return output
+
+
+def matvec(weights: Sequence[float], vector: Sequence[float],
+           rows: int, columns: int) -> list[float]:
+    """Multiply a row-major dense matrix by a vector (reference CPU kernel)."""
+    if rows < 0 or columns < 0:
+        raise KernelError("Matrix dimensions cannot be negative.")
+    if len(weights) != rows * columns or len(vector) != columns:
+        raise KernelError("Matrix or vector size does not match the supplied shape.")
+    result: list[float] = []
+    for row in range(rows):
+        start = row * columns
+        result.append(math.fsum(weights[start + col] * vector[col]
+                                for col in range(columns)))
+    return result
