@@ -99,6 +99,7 @@ class PiAIWindow:
             modebox.pack(side="left",padx=3); modebox.bind("<<ComboboxSelected>>",lambda e:self.new_chat())
             self.modelbox=ttk.Combobox(bar,textvariable=self.selected_model,state="readonly",width=12)
             self.modelbox.pack(side="left",padx=3,fill="x",expand=True)
+            self.btn(bar,"Download model",self.download_recommended_model).pack(side="right",padx=(2,0))
             self.btn(bar,"Load",self.load_model,True).pack(side="right")
         else:
             self.lbl(bar,"Mode",bg=BG,fg=MUTED).pack(side="left")
@@ -107,6 +108,7 @@ class PiAIWindow:
             self.modelbox=ttk.Combobox(bar,textvariable=self.selected_model,state="readonly",width=29)
             self.modelbox.pack(side="left",padx=(12,6))
             self.btn(bar,"Load model",self.load_model,True).pack(side="left")
+            self.btn(bar,"Download model",self.download_recommended_model).pack(side="left",padx=6)
         transcript_frame=tk.Frame(center,bg=BG); transcript_frame.pack(fill="both",expand=True)
         self.transcript=tk.Text(transcript_frame,bg=PANEL,fg=FG,insertbackground=FG,relief="flat",wrap="word",
             padx=7 if compact else 18,pady=7 if compact else 15,
@@ -230,9 +232,39 @@ class PiAIWindow:
                     self.status.set("Engine needs attention"); messagebox.showerror("PiAI",value)
                     self.busy=False; self.send_button.configure(state="normal",text="Send ↗")
                 elif kind=="download":self.status.set(value)
-                elif kind=="downloaded":self.refresh_models(); self.status.set("Model download complete")
+                elif kind=="downloaded":
+                    self.refresh_models()
+                    self.selected_model.set(Path(value).name)
+                    self.status.set("Downloaded · select Load model to start")
+                    messagebox.showinfo("PiAI","Model downloaded onto this Raspberry Pi and added to your model list.")
         except queue.Empty:pass
         self.root.after(100,self._poll)
+
+    def download_recommended_model(self):
+        """Download the recommended starter GGUF directly onto this Raspberry Pi."""
+        name="Qwen2.5-0.5B-Instruct-Q2_K_L.gguf"
+        existing=next((p for p in self.models.list_models() if p.name==name),None)
+        if existing:
+            self.selected_model.set(existing.name)
+            self.status.set("Recommended model is already downloaded")
+            messagebox.showinfo("PiAI","The recommended model is already downloaded on this Pi.")
+            return
+        if not messagebox.askyesno("Download recommended model",
+            "Download Qwen2.5 0.5B Instruct (about 339 MB) onto this Raspberry Pi? "
+            "An internet connection and enough free storage are required. "
+            "It will be available for local use after downloading.", parent=self.root):
+            return
+        self.status.set("Downloading recommended model…")
+        def progress(done,total):
+            total_text=f" / {total/1e6:.0f} MB" if total else ""
+            self.events.put(("download",f"Downloading model: {done/1e6:.0f} MB{total_text}"))
+        def worker():
+            try:
+                path=self.models.download_starter(progress)
+                self.events.put(("downloaded",str(path)))
+            except Exception as exc:
+                self.events.put(("error",f"Model download failed: {exc}"))
+        threading.Thread(target=worker,daemon=True).start()
 
     def model_manager(self):
         w=tk.Toplevel(self.root); w.title("PiAI Model Manager")
