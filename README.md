@@ -17,10 +17,10 @@ PiAI is a Python and Tkinter desktop chat and coding assistant for Raspberry Pi 
 
 It has two modes:
 
-- **Local AI:** runs a downloaded GGUF model on the device using the in-process `llama-cpp-python` runtime. After the model and runtime are installed, local chat can work offline.
+- **Local AI:** runs a downloaded GGUF model on the device through a private llama.cpp runtime managed by PiAI. Local chat can work offline once a compatible runtime and model are installed.
 - **Online AI:** sends chat requests to PiAI's configured hosted AI service. This requires internet access and is useful on devices with limited resources.
 
-PiAI does not launch a separate `llama-server` process.
+PiAI keeps the chat interface inside its own app. Its local inference adapter manages a private background runtime; users do not chat in a separate application.
 
 ## Raspberry Pi compatibility
 
@@ -51,9 +51,9 @@ chmod +x scripts/install-debian.sh
 ./scripts/install-debian.sh
 ```
 
-The installer prepares a Python virtual environment, creates the PiAI desktop shortcut, and automatically builds the CPU-only llama.cpp inference component for the architecture of the OS currently running on the Pi. Install PiAI using the normal Debian installer; no separate chat application is installed or needed. The build uses one job by default to reduce memory pressure; set `PIAI_BUILD_JOBS=2` only on a device with enough RAM/swap. PiAI starts the inference component privately and keeps the chat UI, conversation history and controls inside PiAI. This is a source build, not a prebuilt binary, and can take a long time or fail on a 1 GB Pi 3. If the build does not complete during setup, rerun `bash scripts/install-llama-cpp.sh` from the PiAI source folder.
+The installer prepares a Python virtual environment and creates the PiAI desktop shortcut. It does not compile llama.cpp on the customer's Raspberry Pi, so setup avoids the lengthy native build and its temporary build files. The PiAI chat interface remains the only chat application. Local GGUF chat additionally requires a compatible llama.cpp runtime; a prebuilt runtime package for each supported Linux ARM architecture still needs to be built, tested and published before the installer can download it automatically. Until then, use PiAI's online mode if no compatible local runtime is already installed.
 
-**Build note:** installing `llama-cpp-python` may compile native code. This can take considerable time and memory on a Raspberry Pi, and may fail on older architectures or software combinations. A successful install on one board does not prove compatibility with another.
+**Runtime note:** 32-bit ARMv7 and 64-bit ARM64 require different compatible native builds. Do not assume one binary works on both. A successful build on one board does not prove compatibility with another.
 
 ## First use and models
 
