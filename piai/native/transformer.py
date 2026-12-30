@@ -120,3 +120,124 @@ def greedy_sample(logits: Sequence[float], banned_ids: Sequence[int] = ()) -> in
     if not candidates:
         raise TransformerError("No finite, unmasked token logits are available.")
     return max(candidates, key=lambda item: (item[0], -item[1]))[1]
+
+def rope_neox(vector: Sequence[float], position: int, theta: float = 10000.0,
+              rotary_dims: int | None = None) -> list[float]:
+    """Apply split-half (NeoX/LLaMA) rotary embeddings to one attention head."""
+    dims = len(vector) if rotary_dims is None else rotary_dims
+    if position < 0 or theta <= 0 or dims < 0 or dims > len(vector) or dims % 2:
+        raise TransformerError("Invalid RoPE position, theta, or rotary dimension.")
+    result = [float(x) for x in vector]
+    half = dims // 2
+    for i in range(half):
+        angle = position * theta ** (-2.0 * i / dims)
+        c, s = math.cos(angle), math.sin(angle)
+        x, y = result[i], result[i + half]
+        result[i] = x * c - y * s
+        result[i + half] = x * s + y * c
+    return result
+
+
+def _dot(left: Sequence[float], right: Sequence[float]) -> float:
+    _same_length(left, right)
+    return math.fsum(float(a) * float(b) for a, b in zip(left, right))
+
+
+def _add_in_place(target: list[float], values: Sequence[float]) -> None:
+    _same_length(target, values)
+    for i, value in enumerate(values):
+        target[i] += float(value)
+
+
+class Decoder:
+    """Correctness-first LLaMA/Qwen2 decoder using PiAI's own GGUF tensor store.
+
+    This implementation intentionally favours transparent reference arithmetic
+    over speed. It executes one token at a time and retains per-layer KV state.
+    """
+    def __init__(self, store, config):
+        self.store, self.config = store, config
+        self.position = 0
+        self.keys = [[[] for _ in range(config.kv_heads)]
+                     for _ in range(config.block_count)]
+        self.values = [[[] for _ in range(config.kv_heads)]
+                       for _ in range(config.block_count)]
+        self._embedding = store.descriptor("token_embd.weight")
+        self._output_name = "output.weight" if "output.weight" in store.names() else "token_embd.weight"
+        self._theta = float(store.metadata.get(config.architecture + ".rope.freq_base", 10000.0))
+        self._head_dim = config.head_dimension
+        if config.embedding_length != config.attention_heads * self._head_dim:
+            raise TransformerError("Invalid attention head dimensions.")
+
+    def reset(self):
+        self.position = 0
+        self.keys = [[[] for _ in range(self.config.kv_heads)]
+                     for _ in range(self.config.block_count)]
+        self.values = [[[] for _ in range(self.config.kv_heads)]
+                       for _ in range(self.config.block_count)]
+
+    def _linear(self, name, vector):
+        return self.store.linear(name, vector)
+
+    def _norm(self, vector, name):
+        return rms_norm(vector, self.store.vector(name), self.config.rms_epsilon)
+
+    def _head(self, vector, head):
+        start = head * self._head_dim
+        return vector[start:start + self._head_dim]
+
+    def forward(self, token_id: int) -> list[float]:
+        cfg = self.config
+        if not 0 <= token_id < cfg.vocabulary_size:
+            raise TransformerError("Input token ID is outside the vocabulary.")
+        if self.position >= cfg.context_length:
+            raise TransformerError("Model context length exceeded; reset the decoder.")
+        # GGUF embedding matrices are [embedding, vocabulary].
+        emb = self.store.descriptor("token_embd.weight")
+        if len(emb["shape"]) != 2 or emb["shape"][0] != cfg.embedding_length:
+            raise TransformerError("Token embedding tensor shape does not match model metadata.")
+        width, vocab = emb["shape"]
+        if token_id >= vocab:
+            raise TransformerError("Token ID exceeds embedding vocabulary.")
+        flat = self.store.values("token_embd.weight")
+        x = flat[token_id * width:(token_id + 1) * width]
+        if len(x) != cfg.embedding_length:
+            raise TransformerError("Token embedding lookup returned an invalid vector.")
+
+        for layer in range(cfg.block_count):
+            p = f"blk.{layer}."
+            residual = x
+            norm = self._norm(x, p + "attn_norm.weight")
+            q = self._linear(p + "attn_q.weight", norm)
+            k = self._linear(p + "attn_k.weight", norm)
+            v = self._linear(p + "attn_v.weight", norm)
+            q_heads = [rope_neox(self._head(q, h), self.position, self._theta,
+                                 cfg.rope_dimensions) for h in range(cfg.attention_heads)]
+            k_heads = [rope_neox(self._head(k, h), self.position, self._theta,
+                                 cfg.rope_dimensions) for h in range(cfg.kv_heads)]
+            v_heads = [self._head(v, h) for h in range(cfg.kv_heads)]
+            attended = []
+            for h in range(cfg.attention_heads):
+                kh = h // (cfg.attention_heads // cfg.kv_heads)
+                self.keys[layer][kh].append(k_heads[kh])
+                self.values[layer][kh].append(v_heads[kh])
+                cache = KVCache(self.keys[layer][kh], self.values[layer][kh])
+                attended.extend(cache.attend(q_heads[h]))
+            projected = self._linear(p + "attn_output.weight", attended)
+            _add_in_place(residual, projected)
+            x = residual
+
+            residual = x
+            norm = self._norm(x, p + "ffn_norm.weight")
+            gate = self._linear(p + "ffn_gate.weight", norm)
+            up = self._linear(p + "ffn_up.weight", norm)
+            hidden = swiglu(gate, up)
+            down = self._linear(p + "ffn_down.weight", hidden)
+            _add_in_place(residual, down)
+            x = residual
+
+        x = self._norm(x, "output_norm.weight")
+        logits = self._linear(self._output_name, x)
+        self.position += 1
+        return logits
+
