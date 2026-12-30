@@ -133,7 +133,7 @@ class PiAIWindow:
         history=self.store.history(self.current_id,1000)
         if not history:
             self.transcript.insert("end","Welcome to PiAI\n","assistant")
-            self.transcript.insert("end","Choose online AI in Settings, or import a GGUF model for offline chat.\n","body")
+            self.transcript.insert("end","Online chat is available now. GGUF download/import works; built-in offline generation is still being developed.\n","body")
         for m in history:
             self.transcript.insert("end",("YOU\n" if m["role"]=="user" else "PIAI\n"),m["role"])
             self.transcript.insert("end",m["content"]+"\n\n","body")
@@ -170,7 +170,7 @@ class PiAIWindow:
             threading.Thread(target=check_online,daemon=True).start()
             return
         name=self.selected_model.get()
-        if not name: messagebox.showinfo("PiAI","Switch to local AI in Settings to load a GGUF model."); return
+        if not name: messagebox.showinfo("PiAI","Switch to local AI in Settings to inspect a GGUF model. Local replies are not implemented yet."); return
         path=self.models.directory/name
         self.status.set("Loading model…")
         def worker():
@@ -188,7 +188,7 @@ class PiAIWindow:
         if not text:return
         name=self.selected_model.get()
         if not self.settings.online_mode and not name:
-            messagebox.showinfo("No model","Choose online AI in Settings or import a GGUF model.");return
+            messagebox.showinfo("No model","Choose online AI in Settings. Built-in offline GGUF replies are not available yet.");return
         self.input.delete("1.0","end"); cid=self.current_id
         self.append("user",text); self.store.add_message(cid,"user",text); self.store.set_title_if_new(cid,text); self.refresh_conversations()
         system=CODE_PROMPT if self.mode.get()=="Coding assistant" else CHAT_PROMPT
@@ -232,7 +232,7 @@ class PiAIWindow:
         hw=detect_hardware()
         self.lbl(w,f"{hw['model']} · {hw['ram_mb'] or '?'} MB RAM",bg=BG,fg=MUTED,wraplength=max(180,sw-30)).pack(anchor="w",padx=8 if compact else 17)
         self.lbl(w,model_advice(hw["ram_mb"]),bg=BG,fg=TEAL,wraplength=max(180,sw-30),justify="left").pack(anchor="w",padx=8 if compact else 17,pady=5)
-        self.lbl(w,"Recommended starter for low-memory Raspberry Pi boards: Qwen2.5 0.5B Q2_K_L · about 339 MB. Download once over Wi-Fi; PiAI keeps it in its model folder for offline use. Pi 3 may still run it slowly.",bg=BG,fg=MUTED,wraplength=max(180,sw-30),justify="left").pack(anchor="w",padx=8 if compact else 17)
+        self.lbl(w,"Recommended starter for low-memory Raspberry Pi boards: Qwen2.5 0.5B Q2_K_L · about 339 MB. Download once over Wi-Fi; PiAI keeps it in its model folder. Offline text generation is not implemented yet. Pi 3 performance will depend on the eventual built-in engine.",bg=BG,fg=MUTED,wraplength=max(180,sw-30),justify="left").pack(anchor="w",padx=8 if compact else 17)
         listing=tk.Listbox(w,bg=PANEL,fg=FG,selectbackground=PURPLE,relief="flat"); listing.pack(fill="both",expand=True,padx=8 if compact else 17,pady=7)
         def refresh():
             listing.delete(0,"end")
