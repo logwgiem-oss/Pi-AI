@@ -5,7 +5,7 @@ import mmap
 from pathlib import Path
 
 from ..gguf import read_tensor_directory, read_metadata
-from .kernels import KernelError, decode_q4_0, decode_q4_1, decode_q5_0, decode_q5_1, decode_q8_0
+from .kernels import KernelError, decode_q4_0, decode_q4_1, decode_q5_0, decode_q5_1, decode_q8_0, decode_q4_k
 
 
 # GGML tensor type -> (block element count, bytes per block, decoder)
@@ -16,7 +16,7 @@ _TYPES = {
     3: (32, 20, decode_q4_1),
     6: (32, 22, decode_q5_0),
     7: (32, 24, decode_q5_1),
-    8: (32, 34, decode_q8_0),
+    8: (32, 34, decode_q8_0),\n    12: (256, 144, decode_q4_k),
 }
 
 
