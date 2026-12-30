@@ -20,6 +20,7 @@ _TYPES = {
     8: (32, 34, decode_q8_0),
     10: (256, 84, decode_q2_k),
     12: (256, 144, decode_q4_k),
+    30: (1, 2, "bf16"),     # BF16
 }
 
 
@@ -101,6 +102,12 @@ class TensorStore:
         byte_start = (start // block) * block_bytes
         byte_end = ((start + count) // block) * block_bytes
         data = payload[byte_start:byte_end]
+        if decoder == "bf16":
+            result = []
+            for offset in range(0, len(data), 2):
+                bits = struct.unpack_from("<H", data, offset)[0]
+                result.append(struct.unpack("<f", struct.pack("<I", bits << 16))[0])
+            return result
         if decoder is not None:
             return decoder(data, count)
         fmt = "f" if tensor_type == 0 else "e"
