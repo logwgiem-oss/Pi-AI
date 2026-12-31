@@ -175,6 +175,21 @@ class TensorStore:
             raise KernelError(
                 f"Linear tensor {name} expects {input_width} inputs; got {len(vector)}."
             )
+        # Use PiAI's optional compiled C kernel for common GGUF tensor
+        # formats. Unsupported formats retain the independent Python path.
+        try:
+            from . import _cpu
+        except ImportError:
+            _cpu = None
+        if _cpu is not None and item["type"] in (0, 1, 2, 3, 8, 30):
+            try:
+                return _cpu.linear(
+                    self.raw_bytes(name), vector, output_width, input_width,
+                    item["type"],
+                )
+            except (ValueError, BufferError):
+                # Keep the reference implementation as a correctness fallback.
+                pass
         result = []
         for row in range(output_width):
             weights = self.slice_values(name, row * input_width, input_width)
