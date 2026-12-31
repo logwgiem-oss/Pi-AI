@@ -2,9 +2,10 @@ name: PiAI tests
 
 on:
   push:
-    branches: [main]
+    branches: [main, feature/raspberry-pi-compatibility]
   pull_request:
     branches: [main]
+  workflow_dispatch:
 
 jobs:
   unit-tests:
