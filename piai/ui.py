@@ -209,6 +209,11 @@ class PiAIWindow:
             except Exception as e:self.events.put(("error",str(e)))
         threading.Thread(target=worker,daemon=True).start()
 
+    def _display_answer(self, conversation_id, answer):
+        """Render a reply only when its originating conversation is selected."""
+        if conversation_id == self.current_id:
+            self.append("assistant", answer)
+
     def _poll(self):
         """Apply worker results on Tk's main thread and schedule the next poll."""
         try:
@@ -216,11 +221,7 @@ class PiAIWindow:
                 kind,value=self.events.get_nowait()
                 if kind=="answer":
                     cid, answer = value
-                    # A user may open another conversation while inference runs.
-                    # Persist to the originating chat (done by the worker), but
-                    # only render into the transcript if that chat is still open.
-                    if cid == self.current_id:
-                        self.append("assistant", answer)
+                    self._display_answer(cid, answer)
                     self.status.set("Ready · local inference")
                     self.busy=False; self.send_button.configure(state="normal",text="Send ↗")
                 elif kind=="status":self.status.set(value)
