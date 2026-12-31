@@ -38,7 +38,23 @@ class TensorStore:
         self.metadata = read_metadata(self.path)
         self.tensors = {item["name"]: item for item in read_tensor_directory(self.path)}
         self._file = self.path.open("rb")
-        self._map = mmap.mmap(self._file.fileno(), 0, access=mmap.ACCESS_READ)
+        try:
+            size = self.path.stat().st_size
+            if size <= 0:
+                raise ValueError("GGUF file is empty.")
+            self._map = mmap.mmap(
+                self._file.fileno(), 0, access=mmap.ACCESS_READ
+            )
+        except (OSError, OverflowError, ValueError) as exc:
+            self._file.close()
+            detail = (
+                " On 32-bit Python, large GGUF files can exceed the process "
+                "address space; try a smaller model or a 64-bit OS."
+            )
+            raise KernelError(
+                f"Cannot memory-map GGUF file ({self.path.stat().st_size} bytes): "
+                f"{exc}.{detail}"
+            ) from exc
         self._closed = False
 
     def close(self):
