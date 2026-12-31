@@ -59,6 +59,12 @@ It reports the Python process architecture (32-bit or 64-bit), detected hardware
 
 Use Model Manager to import a GGUF file already on the device or download a supported model. Model downloads require internet access; once the model file is stored locally, inference is designed to run offline. Import validation checks the GGUF structure; full generation support also requires the model's architecture, tokenizer and all tensor types to be implemented by PiAI.
 
+## Local chat engine
+
+The chat window sends the current conversation history to PiAI's own local decoder. The engine formats common ChatML, Llama 3, Gemma and Mistral-style prompts, and stops generation on common end-of-turn tokens as well as the model EOS token. The model-load and generation operations are serialized so background UI tasks cannot replace or close a model while another task is using it.
+
+These prompt formats are best-effort support for common templates, not a full Jinja chat-template interpreter. Some GGUF models use custom templates, tokenizers or tensor types that are not implemented yet. If a model produces empty, repetitive or malformed answers, report its exact GGUF filename and model metadata rather than assuming the display window is at fault.
+
 ## Real-model smoke test
 
 After importing or downloading a GGUF model, run a short generation test from a terminal (this works over SSH and does not open the desktop window):
