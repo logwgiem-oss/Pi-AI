@@ -1,6 +1,7 @@
 """Hardware and memory-aware runtime planning for Raspberry Pi and Linux hosts."""
 import os
 import platform
+import struct
 from pathlib import Path
 
 
@@ -17,18 +18,21 @@ def _meminfo():
 
 
 def detect_hardware():
-    """Return best-effort device, architecture, and RAM information."""
+    """Return best-effort device, process architecture, and RAM information."""
     try:
-        model = Path("/proc/device-tree/model").read_bytes().decode(errors="replace").replace("\\x00", "").strip()
+        model = Path("/proc/device-tree/model").read_bytes().decode(
+            errors="replace"
+        ).replace("\x00", "").strip()
     except OSError:
         model = platform.machine()
     memory = _meminfo()
+    process_bits = struct.calcsize("P") * 8
     return {
         "model": model or "Unknown device",
         "ram_mb": memory.get("MemTotal", 0),
         "available_ram_mb": memory.get("MemAvailable", 0),
         "architecture": platform.machine(),
-        "bits": platform.architecture()[0],
+        "bits": f"{process_bits}bit",
         "cpu_count": os.cpu_count() or 1,
     }
 
@@ -39,8 +43,6 @@ def runtime_plan(ram_mb, available_mb, model_size_mb, cpu_count=1):
         available_mb = ram_mb
     if available_mb <= 0:
         return {"can_load": False, "reason": "Available memory could not be detected. Check system memory and choose a smaller local model."}
-    # Small 100-150 MB models can run with a smaller context on a 1 GB Pi.
-    # Keep a minimum reserve, but do not impose the old 700 MB floor on them.
     if model_size_mb <= 150:
         required_mb = max(420, int(model_size_mb * 1.6) + 180)
     else:
