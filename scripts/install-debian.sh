@@ -25,12 +25,19 @@ cp "$ROOT/requirements.txt" "$DEST/requirements.txt"
 "$PYTHON" -m venv --system-site-packages "$DEST/.venv"
 # Compile PiAI's own optional C kernels for this machine/architecture.
 # The pure-Python inference path remains available if compilation fails.
-if command -v cc >/dev/null 2>&1 && [[ -f "$ROOT/piai/native/_cpu.c" ]]; then
-  if ! "$DEST/.venv/bin/python" "$ROOT/setup.py" build_ext \
-      --build-lib "$DEST" --build-temp "$DEST/.build"; then
-    echo "Warning: PiAI native kernels could not be compiled; using Python fallback."
-  fi
+if [[ ! -f "$ROOT/piai/native/_cpu.c" ]]; then
+  echo "PiAI native CPU kernel source is missing."
+  exit 1
 fi
+if ! command -v cc >/dev/null 2>&1; then
+  echo "A C compiler is required to build PiAI's native CPU kernels."
+  exit 1
+fi
+"$DEST/.venv/bin/python" "$ROOT/setup.py" build_ext \
+  --build-lib "$DEST" --build-temp "$DEST/.build"
+# Verify the compiled extension is importable from the installed application,
+# not merely that the compiler produced an object file.
+(cd "$DEST" && "$DEST/.venv/bin/python" -c 'from piai.native import _cpu; print("PiAI native CPU kernels loaded.")')
 ICON_NAME="applications-science"
 mkdir -p "$DEST/assets"
 if [[ -f "$ROOT/assets/piai-icon.png" ]]; then
