@@ -181,7 +181,7 @@ class TensorStore:
             from . import _cpu
         except ImportError:
             _cpu = None
-        if _cpu is not None and item["type"] in (0, 1, 2, 3, 8, 10, 12, 30):
+        if _cpu is not None and item["type"] in (0, 1, 2, 3, 6, 7, 8, 10, 12, 13, 14, 30):
             try:
                 return _cpu.linear(
                     self.raw_bytes(name), vector, output_width, input_width,
