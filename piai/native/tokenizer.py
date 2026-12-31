@@ -49,7 +49,7 @@ _BYTE_ENCODER = _byte_encoder()
 # Merging the entire prompt as one byte stream can create token sequences that
 # the model was never trained to see (and often fails on ordinary punctuation).
 _BPE_PIECE_RE = re.compile(
-    r"'(?:s|t|re|ve|m|ll|d)| ?[^\\W\\d_]+| ?\\d+| ?[^\\s\\w]+|\\s+(?!\\S)|\\s+",
+    r"'(?:s|t|re|ve|m|ll|d)| ?[^\W\d_]+| ?\d+| ?[^\s\w]+|\s+(?!\S)|\s+",
     re.IGNORECASE,
 )
 
