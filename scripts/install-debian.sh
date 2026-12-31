@@ -8,7 +8,7 @@ command -v "$PYTHON" >/dev/null 2>&1 || { echo "Python 3 is required."; exit 1; 
 if command -v apt-get >/dev/null 2>&1; then
   echo "Installing PiAI desktop prerequisites..."
   sudo apt-get update
-  sudo apt-get install -y python3-tk python3-venv
+  sudo apt-get install -y python3-tk python3-venv build-essential cmake pkg-config libopenblas-dev
 fi
 "$PYTHON" -c 'import tkinter' >/dev/null 2>&1 || { echo "Tkinter is missing; install python3-tk."; exit 1; }
 DEST="$HOME/.local/opt/piai"
@@ -23,6 +23,13 @@ mkdir -p "$DEST/piai"
 cp -a "$ROOT/piai/." "$DEST/piai/"
 cp "$ROOT/requirements.txt" "$DEST/requirements.txt"
 "$PYTHON" -m venv --system-site-packages "$DEST/.venv"
+echo "Installing optimised llama.cpp inference backend (this can take a while on Raspberry Pi)..."
+CMAKE_ARGS="-DGGML_NATIVE=ON -DGGML_BLAS=ON -DGGML_BLAS_VENDOR=OpenBLAS" \
+CMAKE_BUILD_PARALLEL_LEVEL="${PIAI_BUILD_JOBS:-1}" \
+  "$DEST/.venv/bin/python" -m pip install --upgrade pip setuptools wheel
+CMAKE_ARGS="-DGGML_NATIVE=ON -DGGML_BLAS=ON -DGGML_BLAS_VENDOR=OpenBLAS" \
+CMAKE_BUILD_PARALLEL_LEVEL="${PIAI_BUILD_JOBS:-1}" \
+  "$DEST/.venv/bin/python" -m pip install --no-cache-dir llama-cpp-python
 ICON_NAME="applications-science"
 mkdir -p "$DEST/assets"
 if [[ -f "$ROOT/assets/piai-icon.png" ]]; then
@@ -62,5 +69,5 @@ command -v gio >/dev/null 2>&1 && gio set "$DESKTOP_DIR/PiAI.desktop" metadata::
 command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database "$APPS" >/dev/null 2>&1 || true
 echo
 echo "PiAI desktop installation finished."
-echo "PiAI uses its own in-repository GGUF reader and inference engine."
+echo "PiAI uses llama.cpp native CPU kernels for optimised local GGUF inference."
 echo "Launch from the desktop menu or run: $BIN/piai"
