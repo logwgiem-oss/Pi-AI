@@ -205,7 +205,7 @@ class PiAIWindow:
                 self.engine.start(model)
                 answer=self.engine.chat(messages)
                 self.store.add_message(cid,"assistant",answer)
-                self.events.put(("answer",answer))
+                self.events.put(("answer",(cid,answer)))
             except Exception as e:self.events.put(("error",str(e)))
         threading.Thread(target=worker,daemon=True).start()
 
@@ -215,7 +215,13 @@ class PiAIWindow:
             while True:
                 kind,value=self.events.get_nowait()
                 if kind=="answer":
-                    self.append("assistant",value); self.status.set("Ready · local inference")
+                    cid, answer = value
+                    # A user may open another conversation while inference runs.
+                    # Persist to the originating chat (done by the worker), but
+                    # only render into the transcript if that chat is still open.
+                    if cid == self.current_id:
+                        self.append("assistant", answer)
+                    self.status.set("Ready · local inference")
                     self.busy=False; self.send_button.configure(state="normal",text="Send ↗")
                 elif kind=="status":self.status.set(value)
                 elif kind=="error":
