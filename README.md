@@ -59,6 +59,16 @@ It reports the Python process architecture (32-bit or 64-bit), detected hardware
 
 Use Model Manager to import a GGUF file already on the device or download a supported model. Model downloads require internet access; once the model file is stored locally, inference is designed to run offline. Import validation checks the GGUF structure; full generation support also requires the model's architecture, tokenizer and all tensor types to be implemented by PiAI.
 
+## Real-model smoke test
+
+After importing or downloading a GGUF model, run a short generation test from a terminal (this works over SSH and does not open the desktop window):
+
+```bash
+python3 -m piai --smoke-test ~/PiAI/models/SmolLM2-135M-Instruct-Q4_K_M.gguf
+```
+
+PiAI loads the file through its own reader, tokenizer and decoder, then attempts to generate up to eight tokens. A successful result verifies that this particular model completed a real generation pass on this device; it does not prove compatibility with every GGUF model. On a Raspberry Pi 3, the first generation can take a while. If it fails, keep the full error output together with the `--diagnose` output.
+
 ## Running from source
 
 Install Tkinter from the operating system package manager, then start PiAI:
