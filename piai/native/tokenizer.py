@@ -55,10 +55,27 @@ _BPE_PIECE_RE = re.compile(
 
 
 def _split_bpe_pieces(text: str) -> list[str]:
-    """Split text into GPT-2-style BPE pieces without third-party packages."""
-    pieces = [match.group(0) for match in _BPE_PIECE_RE.finditer(text)]
-    if "".join(pieces) != text:
-        raise TokenizerError("BPE pre-tokenization could not cover the input text.")
+    """Split text into GPT-2-style BPE pieces, never dropping unmatched input.
+
+    Python's standard re engine does not implement the Unicode character
+    properties used by the reference GPT-2 pattern. Walk the input instead of
+    using finditer (which can silently skip characters); preserve any gap as a
+    separate piece so unusual Unicode/control characters still reach byte BPE.
+    """
+    pieces: list[str] = []
+    cursor = 0
+    while cursor < len(text):
+        match = _BPE_PIECE_RE.match(text, cursor)
+        if match is not None:
+            piece = match.group(0)
+            if piece:
+                pieces.append(piece)
+                cursor = match.end()
+                continue
+        # Guarantee forward progress for characters the approximate pattern
+        # does not recognize. They are still encoded through the UTF-8 byte map.
+        pieces.append(text[cursor])
+        cursor += 1
     return pieces
 
 
