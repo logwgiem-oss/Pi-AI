@@ -7,6 +7,7 @@ the byte-to-unicode mapping and ranked merge loop used by GPT-2 style tokenizers
 from __future__ import annotations
 
 from dataclasses import dataclass
+import re
 from typing import Iterable
 
 
@@ -43,6 +44,22 @@ def _byte_encoder() -> dict[int, str]:
 
 
 _BYTE_ENCODER = _byte_encoder()
+
+# GPT-2 byte-level BPE is applied independently to regex-defined text pieces.
+# Merging the entire prompt as one byte stream can create token sequences that
+# the model was never trained to see (and often fails on ordinary punctuation).
+_BPE_PIECE_RE = re.compile(
+    r"'(?:s|t|re|ve|m|ll|d)| ?[^\\W\\d_]+| ?\\d+| ?[^\\s\\w]+|\\s+(?!\\S)|\\s+",
+    re.IGNORECASE,
+)
+
+
+def _split_bpe_pieces(text: str) -> list[str]:
+    """Split text into GPT-2-style BPE pieces without third-party packages."""
+    pieces = [match.group(0) for match in _BPE_PIECE_RE.finditer(text)]
+    if "".join(pieces) != text:
+        raise TokenizerError("BPE pre-tokenization could not cover the input text.")
+    return pieces
 
 
 class GGUFTokenizer:
@@ -191,7 +208,11 @@ class GGUFTokenizer:
             )
             segment = text[cursor:next_special]
             if segment:
-                ids.extend(self._unigram(segment) if unigram else self._bpe(segment))
+                if unigram:
+                    ids.extend(self._unigram(segment))
+                else:
+                    for piece in _split_bpe_pieces(segment):
+                        ids.extend(self._bpe(piece))
             cursor = next_special
         if add_special_tokens and self.add_bos and self.bos_id is not None:
             ids.insert(0, self.bos_id)
