@@ -1,7 +1,7 @@
 """Tests for PiAI's independent GGUF tokenizer."""
 import unittest
 
-from piai.native.tokenizer import GGUFTokenizer, TokenizerError
+from piai.native.tokenizer import GGUFTokenizer, TokenizerError, _split_bpe_pieces
 
 
 class TokenizerTests(unittest.TestCase):
@@ -21,6 +21,20 @@ class TokenizerTests(unittest.TestCase):
         tokenizer = GGUFTokenizer.from_metadata(metadata)
         self.assertEqual(tokenizer.encode("hi"), [4, 2, 5])
         self.assertEqual(tokenizer.decode([2]), "hi")
+
+    def test_bpe_pretokenizer_preserves_every_character(self):
+        samples = [
+            "Hello, world!\nHow are you?",
+            "Tabs\tand carriage returns\r",
+            "Unicode: café — Ελληνικά — 日本語 — 🙂",
+            "Combining marks: e\\u0301 and zero-width: \\u200b",
+            "Control characters: \\x00\\x01",
+        ]
+        for sample in samples:
+            with self.subTest(sample=sample):
+                pieces = _split_bpe_pieces(sample)
+                self.assertEqual("".join(pieces), sample)
+                self.assertTrue(all(pieces))
 
     def test_missing_vocabulary_rejected(self):
         with self.assertRaises(TokenizerError):
