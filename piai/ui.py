@@ -196,10 +196,23 @@ class PiAIWindow:
         self.lbl(header, "Chat with PiAI", bg=PANEL,
                  font=("DejaVu Sans", 13 if self.compact else 16, "bold")).pack(side="left", padx=10, pady=8)
         self.lbl(header, "", textvariable=self.status, bg=PANEL, fg=TEAL,
-                 font=("DejaVu Sans", 8)).pack(side="right", padx=8)
+                 font=("DejaVu Sans", 8), width=24, anchor="e").pack(side="right", padx=8)
+
+        # Pack the composer before the expanding transcript so it always remains visible.
+        compose = tk.Frame(win, bg=PANEL, padx=6, pady=6)
+        compose.pack(side="bottom", fill="x", padx=5, pady=5)
+        self.input = tk.Text(
+            compose, height=3 if self.compact else 4, bg=PANEL2, fg=FG,
+            insertbackground=FG, relief="flat", wrap="word", padx=8, pady=7,
+            font=("DejaVu Sans", 11)
+        )
+        self.input.pack(side="left", fill="both", expand=True)
+        self.input.bind("<Control-Return>", self.send_key)
+        self.send_button = self.btn(compose, "Send", self.send, True)
+        self.send_button.pack(side="right", padx=(6, 0), fill="y")
 
         transcript_frame = tk.Frame(win, bg=BG)
-        transcript_frame.pack(fill="both", expand=True, padx=5, pady=5)
+        transcript_frame.pack(side="top", fill="both", expand=True, padx=5, pady=5)
         self.transcript = tk.Text(
             transcript_frame, bg=PANEL, fg=FG, insertbackground=FG,
             relief="flat", wrap="word", padx=10, pady=10,
@@ -212,18 +225,6 @@ class PiAIWindow:
         self.transcript.tag_configure("user", foreground="#BFC9FF", font=("DejaVu Sans", 9, "bold"), spacing1=5)
         self.transcript.tag_configure("assistant", foreground=TEAL, font=("DejaVu Sans", 9, "bold"), spacing1=5)
         self.transcript.tag_configure("body", foreground=FG, spacing3=5)
-
-        compose = tk.Frame(win, bg=PANEL, padx=6, pady=6)
-        compose.pack(fill="x", padx=5, pady=(0, 5))
-        self.input = tk.Text(
-            compose, height=3 if self.compact else 4, bg=PANEL2, fg=FG,
-            insertbackground=FG, relief="flat", wrap="word", padx=8, pady=7,
-            font=("DejaVu Sans", 11)
-        )
-        self.input.pack(side="left", fill="both", expand=True)
-        self.input.bind("<Control-Return>", self.send_key)
-        self.send_button = self.btn(compose, "Send", self.send, True)
-        self.send_button.pack(side="right", padx=(6, 0), fill="y")
         self.show_history()
         self.input.focus_set()
 
