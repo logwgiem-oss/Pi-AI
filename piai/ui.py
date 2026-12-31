@@ -206,10 +206,10 @@ class PiAIWindow:
             insertbackground=FG, relief="flat", wrap="word", padx=8, pady=7,
             font=("DejaVu Sans", 11)
         )
-        self.input.pack(side="left", fill="both", expand=True)
+        self.input.pack(side="top", fill="x", expand=False)
         self.input.bind("<Control-Return>", self.send_key)
-        self.send_button = self.btn(compose, "Send", self.send, True)
-        self.send_button.pack(side="right", padx=(6, 0), fill="y")
+        self.send_button = self.btn(compose, "Send message", self.send, True)
+        self.send_button.pack(side="top", fill="x", pady=(6, 0))
 
         transcript_frame = tk.Frame(win, bg=BG)
         transcript_frame.pack(side="top", fill="both", expand=True, padx=5, pady=5)
