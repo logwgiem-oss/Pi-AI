@@ -2,19 +2,52 @@ name: PiAI tests
 
 on:
   push:
-    branches: [main]
+    branches: [main, feature/raspberry-pi-compatibility]
   pull_request:
     branches: [main]
+  workflow_dispatch:
 
 jobs:
   unit-tests:
-    runs-on: ubuntu-latest
+    name: Python ${{ matrix.python-version }} (x86_64)
+    runs-on: ubuntu-22.04
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.9", "3.11", "3.13"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
+          python-version: ${{ matrix.python-version }}
       - name: Run unit tests
         run: python -m unittest discover -s tests -v
       - name: Compile Python modules
         run: python -m compileall -q piai run.py
+      - name: Check headless diagnostics
+        run: python -m piai --diagnose
+
+  arm-tests:
+    name: ${{ matrix.name }} compatibility
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: ARM 32-bit
+            platform: linux/arm/v7
+          - name: ARM 64-bit
+            platform: linux/arm64
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-qemu-action@v3
+        with:
+          platforms: arm,arm64
+      - name: Run tests under ARM emulation
+        run: |
+          docker run --rm --platform ${{ matrix.platform }} \
+            -v "$PWD:/workspace" -w /workspace \
+            python:3.11-slim-bookworm \
+            sh -ec 'python -m unittest discover -s tests -v &&
+                    python -m compileall -q piai run.py &&
+                    python -m piai --diagnose'
