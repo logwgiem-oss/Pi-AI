@@ -195,7 +195,7 @@ class PiAIWindow:
         header.pack(fill="x")
         self.lbl(header, "Chat with PiAI", bg=PANEL,
                  font=("DejaVu Sans", 13 if self.compact else 16, "bold")).pack(side="left", padx=10, pady=8)
-        self.lbl(header, textvariable=self.status, bg=PANEL, fg=TEAL,
+        self.lbl(header, "", textvariable=self.status, bg=PANEL, fg=TEAL,
                  font=("DejaVu Sans", 8)).pack(side="right", padx=8)
 
         transcript_frame = tk.Frame(win, bg=BG)
