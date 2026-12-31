@@ -95,13 +95,20 @@ class PiAIWindow:
     def _build_chat(self,center,compact=False):
         bar=tk.Frame(center,bg=BG); bar.pack(fill="x",pady=(0,4))
         if compact:
+            # Split controls across rows so the 3.5-inch 480x320 display
+            # keeps every control touchable instead of squeezing one toolbar.
             self.lbl(bar,"Mode",bg=BG,fg=MUTED,font=("DejaVu Sans",8)).pack(side="left")
             modebox=ttk.Combobox(bar,textvariable=self.mode,values=["Chat","Coding assistant"],state="readonly",width=11)
             modebox.pack(side="left",padx=3); modebox.bind("<<ComboboxSelected>>",lambda e:self.new_chat())
-            self.modelbox=ttk.Combobox(bar,textvariable=self.selected_model,state="readonly",width=12)
-            self.modelbox.pack(side="left",padx=3,fill="x",expand=True)
-            self.btn(bar,"Download model",self.download_recommended_model).pack(side="right",padx=(2,0))
-            self.btn(bar,"Load",self.load_model,True).pack(side="right")
+            modelbar=tk.Frame(center,bg=BG); modelbar.pack(fill="x",pady=(0,3))
+            self.modelbox=ttk.Combobox(modelbar,textvariable=self.selected_model,state="readonly")
+            self.modelbox.pack(side="left",padx=(0,3),fill="x",expand=True)
+            self.load_button=self.btn(modelbar,"Load",self.load_model,True)
+            self.load_button.pack(side="right",padx=(3,0),ipadx=5,ipady=3)
+            self.btn(modelbar,"Download",self.download_recommended_model).pack(side="right",ipadx=3,ipady=3)
+            self.status_label=tk.Label(center,textvariable=self.status,bg=BG,fg=TEAL,
+                anchor="w",justify="left",font=("DejaVu Sans",8))
+            self.status_label.pack(fill="x",pady=(0,3))
         else:
             self.lbl(bar,"Mode",bg=BG,fg=MUTED).pack(side="left")
             modebox=ttk.Combobox(bar,textvariable=self.mode,values=["Chat","Coding assistant"],state="readonly",width=18)
@@ -172,13 +179,19 @@ class PiAIWindow:
             messagebox.showinfo("PiAI","Import or download a GGUF model in Model Manager first.")
             return
         path=self.models.directory/name
-        self.status.set("Loading local model…")
+        if getattr(self,"loading_model",False):
+            return
+        self.loading_model=True
+        self.status.set(f"Loading {name}…")
+        button=getattr(self,"load_button",None)
+        if button is not None:
+            button.configure(state="disabled",text="Loading…")
         def worker():
             try:
                 self.engine.start(path)
-                self.events.put(("status",f"Ready · {name}"))
+                self.events.put(("model_loaded",f"Ready · {name}"))
             except Exception as e:
-                self.events.put(("error",str(e)))
+                self.events.put(("model_load_error",str(e)))
         threading.Thread(target=worker,daemon=True).start()
 
     def send_key(self,_):self.send(); return "break"
@@ -225,6 +238,17 @@ class PiAIWindow:
                     self.status.set("Ready · local inference")
                     self.busy=False; self.send_button.configure(state="normal",text="Send ↗")
                 elif kind=="status":self.status.set(value)
+                elif kind=="model_loaded":
+                    self.status.set(value)
+                    self.loading_model=False
+                    button=getattr(self,"load_button",None)
+                    if button is not None: button.configure(state="normal",text="Load")
+                elif kind=="model_load_error":
+                    self.status.set("Model load failed")
+                    self.loading_model=False
+                    button=getattr(self,"load_button",None)
+                    if button is not None: button.configure(state="normal",text="Load")
+                    messagebox.showerror("PiAI · Model load failed",value)
                 elif kind=="error":
                     if getattr(self,"download_window",None) and self.download_window.winfo_exists():
                         self.download_window.destroy()
