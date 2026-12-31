@@ -103,8 +103,10 @@ class PiAIWindow:
             modelbar=tk.Frame(center,bg=BG); modelbar.pack(fill="x",pady=(0,3))
             self.modelbox=ttk.Combobox(modelbar,textvariable=self.selected_model,state="readonly")
             self.modelbox.pack(side="left",padx=(0,3),fill="x",expand=True)
-            self.load_button=self.btn(modelbar,"Load",self.load_model,True)
+            self.load_button=self.btn(modelbar,"Load",lambda: None,True)
             self.load_button.pack(side="right",padx=(3,0),ipadx=5,ipady=3)
+            # Bind touchscreen release directly; some Tk builds miss Button.command.
+            self.load_button.bind("<ButtonRelease-1>",self._load_button_pressed)
             self.btn(modelbar,"Download",self.download_recommended_model).pack(side="right",ipadx=3,ipady=3)
             self.status_label=tk.Label(center,textvariable=self.status,bg=BG,fg=TEAL,
                 anchor="w",justify="left",font=("DejaVu Sans",8))
@@ -115,7 +117,9 @@ class PiAIWindow:
             modebox.pack(side="left",padx=7); modebox.bind("<<ComboboxSelected>>",lambda e:self.new_chat())
             self.modelbox=ttk.Combobox(bar,textvariable=self.selected_model,state="readonly",width=29)
             self.modelbox.pack(side="left",padx=(12,6))
-            self.btn(bar,"Load model",self.load_model,True).pack(side="left")
+            self.load_button=self.btn(bar,"Load model",lambda: None,True)
+            self.load_button.pack(side="left")
+            self.load_button.bind("<ButtonRelease-1>",self._load_button_pressed)
             self.btn(bar,"Download model",self.download_recommended_model).pack(side="left",padx=6)
         transcript_frame=tk.Frame(center,bg=BG); transcript_frame.pack(fill="both",expand=True)
         self.transcript=tk.Text(transcript_frame,bg=PANEL,fg=FG,insertbackground=FG,relief="flat",wrap="word",
@@ -171,6 +175,13 @@ class PiAIWindow:
         names=[p.name for p in self.models.list_models()]
         self.modelbox["values"]=names
         if self.selected_model.get() not in names:self.selected_model.set(names[0] if names else "")
+
+    def _load_button_pressed(self,_event=None):
+        """Handle mouse and touchscreen release directly on the Load control."""
+        self.status.set("Load button pressed · checking model…")
+        self.root.update_idletasks()
+        self.load_model()
+        return "break"
 
     def load_model(self):
         """Load the selected GGUF model in a worker thread."""
