@@ -38,7 +38,8 @@ class PiAIWindow:
         sh = self.root.winfo_screenheight()
         self.compact = sw <= 800 or sh <= 600
         width = min(sw, 1120)
-        height = min(sh, 740)
+        # Leave room for the desktop panel and window decorations on small displays.
+        height = min(max(240, sh - 72) if self.compact else sh, 740)
         self.root.geometry(f"{width}x{height}+0+0")
         self.root.minsize(min(sw, 320), min(sh, 240))
         self.root.configure(bg=BG)
