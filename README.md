@@ -36,22 +36,22 @@ The 32-bit process address space is smaller than the 64-bit one, so very large G
 
 The installer prepares PiAI's own application directory and virtual environment, installs the desktop prerequisites, and creates a desktop shortcut. It does not download, compile, link or install llama.cpp or another third-party inference runtime. The reader and inference engine are the source files shipped in this repository.
 
-\`\`\`bash
+```bash
 sudo apt update
 sudo apt install -y git
 git clone https://github.com/logwgiem-oss/Pi-AI.git
 cd Pi-AI
 chmod +x scripts/install-debian.sh
 ./scripts/install-debian.sh
-\`\`\`
+```
 
 ## Platform diagnostics
 
 Before trying to load a model, run this headless check and keep its output if reporting a problem:
 
-\`\`\`bash
+```bash
 python3 -m piai --diagnose
-\`\`\`
+```
 
 It reports the Python process architecture (32-bit or 64-bit), detected hardware and RAM, Tkinter availability, and the decoder/tensor formats implemented by this version. It does not download a model or start the desktop window.
 
@@ -63,42 +63,42 @@ Use Model Manager to import a GGUF file already on the device or download a supp
 
 Install Tkinter from the operating system package manager, then start PiAI:
 
-\`\`\`bash
+```bash
 sudo apt install -y python3-tk
 python3 -m piai
-\`\`\`
+```
 
 ## Project layout
 
 | Path | Purpose |
 | --- | --- |
-| \`piai/ui.py\` | Tkinter interface and application workflow |
-| \`piai/engine.py\` | Local generation and chat prompt construction |
-| \`piai/native/tokenizer.py\` | GGUF tokenizer implementation |
-| \`piai/native/kernels.py\` | Quantized tensor decoding kernels |
-| \`piai/native/tensor_store.py\` | Memory-mapped GGUF tensor access |
-| \`piai/native/transformer.py\` | Transformer decoder and inference operations |
-| \`piai/gguf.py\` | GGUF metadata and tensor-directory reader |
-| \`piai/models.py\` | Model import, download and validation |
-| \`piai/database.py\` | SQLite conversation history |
-| \`scripts/\` | Installation and removal helpers |
-| \`tests/\` | Automated tests |
+| `piai/ui.py` | Tkinter interface and application workflow |
+| `piai/engine.py` | Local generation and chat prompt construction |
+| `piai/native/tokenizer.py` | GGUF tokenizer implementation |
+| `piai/native/kernels.py` | Quantized tensor decoding kernels |
+| `piai/native/tensor_store.py` | Memory-mapped GGUF tensor access |
+| `piai/native/transformer.py` | Transformer decoder and inference operations |
+| `piai/gguf.py` | GGUF metadata and tensor-directory reader |
+| `piai/models.py` | Model import, download and validation |
+| `piai/database.py` | SQLite conversation history |
+| `scripts/` | Installation and removal helpers |
+| `tests/` | Automated tests |
 
 ## Tests
 
 Run from the repository root:
 
-\`\`\`bash
+```bash
 python3 -m unittest discover -s tests -v
 python3 -m compileall -q piai run.py
 python3 -m piai --diagnose
-\`\`\`
+```
 
 Unit tests and mocked inference tests do not establish compatibility with every real model or Raspberry Pi board. Record the board model, RAM, OS version, architecture, GGUF filename and error output when reporting a hardware issue.
 
 ## Data and privacy
 
-PiAI stores settings and conversations in \`~/.local/share/piai/\` and models in \`~/PiAI/models/\`. Local-mode prompts are processed by the model on the device. Model downloading is a separate internet operation.
+PiAI stores settings and conversations in `~/.local/share/piai/` and models in `~/PiAI/models/`. Local-mode prompts are processed by the model on the device. Model downloading is a separate internet operation.
 
 ## Licence
 
