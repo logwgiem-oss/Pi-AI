@@ -174,6 +174,59 @@ class PiAIWindow:
         self.modelbox["values"]=names
         if self.selected_model.get() not in names:self.selected_model.set(names[0] if names else "")
 
+    def open_chat_window(self):
+        """Open a dedicated, touch-friendly window for chatting with the loaded model."""
+        existing = getattr(self, "chat_window", None)
+        if existing is not None and existing.winfo_exists():
+            existing.deiconify()
+            existing.lift()
+            self.input.focus_set()
+            return
+
+        win = tk.Toplevel(self.root)
+        self.chat_window = win
+        win.title("PiAI — Chat")
+        sw, sh = win.winfo_screenwidth(), win.winfo_screenheight()
+        win.geometry(f"{sw}x{max(240, sh - 72)}+0+0" if self.compact else "900x650")
+        win.configure(bg=BG)
+        win.protocol("WM_DELETE_WINDOW", win.withdraw)
+
+        header = tk.Frame(win, bg=PANEL)
+        header.pack(fill="x")
+        self.lbl(header, "Chat with PiAI", bg=PANEL,
+                 font=("DejaVu Sans", 13 if self.compact else 16, "bold")).pack(side="left", padx=10, pady=8)
+        self.lbl(header, textvariable=self.status, bg=PANEL, fg=TEAL,
+                 font=("DejaVu Sans", 8)).pack(side="right", padx=8)
+
+        transcript_frame = tk.Frame(win, bg=BG)
+        transcript_frame.pack(fill="both", expand=True, padx=5, pady=5)
+        self.transcript = tk.Text(
+            transcript_frame, bg=PANEL, fg=FG, insertbackground=FG,
+            relief="flat", wrap="word", padx=10, pady=10,
+            font=("DejaVu Sans", 9 if self.compact else 11), state="disabled"
+        )
+        scroll = tk.Scrollbar(transcript_frame, command=self.transcript.yview)
+        self.transcript.configure(yscrollcommand=scroll.set)
+        self.transcript.pack(side="left", fill="both", expand=True)
+        scroll.pack(side="right", fill="y")
+        self.transcript.tag_configure("user", foreground="#BFC9FF", font=("DejaVu Sans", 9, "bold"), spacing1=5)
+        self.transcript.tag_configure("assistant", foreground=TEAL, font=("DejaVu Sans", 9, "bold"), spacing1=5)
+        self.transcript.tag_configure("body", foreground=FG, spacing3=5)
+
+        compose = tk.Frame(win, bg=PANEL, padx=6, pady=6)
+        compose.pack(fill="x", padx=5, pady=(0, 5))
+        self.input = tk.Text(
+            compose, height=3 if self.compact else 4, bg=PANEL2, fg=FG,
+            insertbackground=FG, relief="flat", wrap="word", padx=8, pady=7,
+            font=("DejaVu Sans", 11)
+        )
+        self.input.pack(side="left", fill="both", expand=True)
+        self.input.bind("<Control-Return>", self.send_key)
+        self.send_button = self.btn(compose, "Send", self.send, True)
+        self.send_button.pack(side="right", padx=(6, 0), fill="y")
+        self.show_history()
+        self.input.focus_set()
+
     def load_model(self):
         """Load the selected GGUF model in a worker thread."""
         name=self.selected_model.get()
@@ -243,6 +296,7 @@ class PiAIWindow:
                 elif kind=="model_loaded":
                     self.status.set(value)
                     self.loading_model=False
+                    self.open_chat_window()
                     button=getattr(self,"load_button",None)
                     if button is not None: button.configure(state="normal",text="Load")
                 elif kind=="model_load_error":
