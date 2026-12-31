@@ -20,6 +20,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
+      - name: Build PiAI native CPU kernels
+        run: python setup.py build_ext --inplace
       - name: Run unit tests
         run: python -m unittest discover -s tests -v
       - name: Compile Python modules
@@ -48,6 +50,8 @@ jobs:
           docker run --rm --platform ${{ matrix.platform }} \
             -v "$PWD:/workspace" -w /workspace \
             python:3.11-slim-bookworm \
-            sh -ec 'python -m unittest discover -s tests -v &&
+            sh -ec 'apt-get update && apt-get install -y --no-install-recommends build-essential &&
+                    python setup.py build_ext --inplace &&
+                    python -m unittest discover -s tests -v &&
                     python -m compileall -q piai run.py &&
                     python -m piai --diagnose'
