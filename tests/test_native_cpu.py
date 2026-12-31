@@ -47,6 +47,22 @@ class NativeCPUKernelTests(unittest.TestCase):
         weights = struct.pack("<ee", 1.0, 0.0) + bytes(140)
         self.assertEqual(_cpu.linear(weights, [1.0] * 256, 1, 256, 12), [0.0])
 
+    def test_q5_0_block(self):
+        weights = struct.pack("<e", 1.0) + bytes(20)
+        self.assertEqual(_cpu.linear(weights, [1.0] * 32, 1, 32, 6), [-512.0])
+
+    def test_q5_1_zero_block(self):
+        weights = struct.pack("<ee", 0.0, 0.0) + bytes(20)
+        self.assertEqual(_cpu.linear(weights, [1.0] * 32, 1, 32, 7), [0.0])
+
+    def test_q5_k_zero_block(self):
+        weights = struct.pack("<ee", 1.0, 0.0) + bytes(172)
+        self.assertEqual(_cpu.linear(weights, [1.0] * 256, 1, 256, 13), [0.0])
+
+    def test_q6_k_zero_block(self):
+        weights = bytes(208) + struct.pack("<e", 1.0)
+        self.assertEqual(_cpu.linear(weights, [1.0] * 256, 1, 256, 14), [0.0])
+
     def test_rejects_bad_dimensions(self):
         with self.assertRaises(ValueError):
             _cpu.linear(struct.pack("<f", 1.0), [1.0, 2.0], 1, 2, 0)
