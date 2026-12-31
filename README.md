@@ -17,6 +17,21 @@ PiAI is a Python and Tkinter desktop chat and coding assistant for Raspberry Pi 
 
 The engine is an in-progress reference implementation. Model compatibility depends on architecture, tokenizer metadata and tensor quantization formats supported by the current source. A successful GGUF import or metadata check does not by itself prove that a model can generate a response.
 
+## Feature status
+
+| Feature | Status |
+| --- | --- |
+| Existing responsive Tkinter GUI | Implemented |
+| Native GGUF reader | Implemented |
+| Native GGUF writer | Implemented |
+| Local AI text generation | Implemented in the engine; real-model/device testing is still required |
+| Chat with conversation history | Implemented; real-model testing is still required |
+| Typing messages in the GUI and receiving replies | Connected to the local engine; end-to-end testing with a supported real GGUF model is still required |
+| Microphone input | Not implemented |
+| Spoken AI replies (text-to-speech) | Not implemented |
+
+The GUI sends messages on a worker thread so generation does not freeze the window. Replies are stored against the conversation that started the request, and are only drawn into the transcript when that conversation is still selected. Voice input and spoken output are separate future features and are not currently available.
+
 ## Raspberry Pi compatibility
 
 The source is pure Python and has no compiled inference-runtime dependency. The compatibility test target includes:
