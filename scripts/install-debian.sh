@@ -8,7 +8,7 @@ command -v "$PYTHON" >/dev/null 2>&1 || { echo "Python 3 is required."; exit 1; 
 if command -v apt-get >/dev/null 2>&1; then
   echo "Installing PiAI desktop prerequisites..."
   sudo apt-get update
-  sudo apt-get install -y python3-tk python3-venv
+  sudo apt-get install -y python3-tk python3-venv python3-dev python3-setuptools build-essential
 fi
 "$PYTHON" -c 'import tkinter' >/dev/null 2>&1 || { echo "Tkinter is missing; install python3-tk."; exit 1; }
 DEST="$HOME/.local/opt/piai"
@@ -23,6 +23,14 @@ mkdir -p "$DEST/piai"
 cp -a "$ROOT/piai/." "$DEST/piai/"
 cp "$ROOT/requirements.txt" "$DEST/requirements.txt"
 "$PYTHON" -m venv --system-site-packages "$DEST/.venv"
+# Compile PiAI's own optional C kernels for this machine/architecture.
+# The pure-Python inference path remains available if compilation fails.
+if command -v cc >/dev/null 2>&1 && [[ -f "$ROOT/piai/native/_cpu.c" ]]; then
+  if ! "$DEST/.venv/bin/python" "$ROOT/setup.py" build_ext \
+      --build-lib "$DEST" --build-temp "$DEST/.build"; then
+    echo "Warning: PiAI native kernels could not be compiled; using Python fallback."
+  fi
+fi
 ICON_NAME="applications-science"
 mkdir -p "$DEST/assets"
 if [[ -f "$ROOT/assets/piai-icon.png" ]]; then
